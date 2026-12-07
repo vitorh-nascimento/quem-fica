@@ -1,17 +1,16 @@
 # Quem Fica
 
-App Android para organizar jogos amadores (vôlei, futebol, basquete, futevôlei...): agenda, presença, sorteio de times com rodízio, placar e estatísticas. A v0.1 não tem login e guarda tudo só no celular.
+App Android para organizar jogos amadores (vôlei, futebol, basquete, futevôlei...): agenda, presença, sorteio de times com rodízio, placar e estatísticas. Feito pro Brasil: R$, datas dd/mm e horário 24h. A v0.2 não tem login e guarda tudo só no celular.
 
 ## Estrutura
 
-- `resenha/index.html` é o protótipo completo, com demo automática.
-- `tools/toapp.py` transforma o protótipo na versão do app, sem a demo e sem login.
+- `quemfica-app/www/index.html` é o código do app (HTML, CSS e JS num arquivo só). Edite aqui.
 - `quemfica-app/` é o projeto Capacitor (Android).
+- `resenha/index.html` é o protótipo antigo com demo automática e login de mentira. Ficou congelado e não acompanha mais o app.
 
 ## Gerar o APK
 
 ```bash
-python tools/toapp.py resenha/index.html quemfica-app/www/index.html
 cd quemfica-app
 npm install
 npx cap copy android
