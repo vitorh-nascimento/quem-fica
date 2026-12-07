@@ -1,0 +1,6 @@
+{
+  "appId": "dev.quemfica.app",
+  "appName": "Quem Fica",
+  "webDir": "www",
+  "android": { "backgroundColor": "#ffffff" }
+}
