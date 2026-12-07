@@ -322,14 +322,22 @@ const parseDMY=x=>{const m=String(x).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}
 const cap=x=>x.charAt(0).toUpperCase()+x.slice(1);
 const byName=(a,b)=>a.n.localeCompare(b.n,'pt-BR');
 const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-const TIMES=[];for(let h=5;h<24;h++)for(const m of['00','30'])TIMES.push(dd(h)+':'+m);
+const TIMES=[];for(let h=5;h<24;h++)for(const m of['00','10','20','30','40','50'])TIMES.push(dd(h)+':'+m);
 const tsel=(id,v)=>`<select id="${id}">${TIMES.map(t=>`<option value="${t}" ${t===v?'selected':''}>${hrs(t)}</option>`).join('')}</select>`;
 const hm=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let S,pending=null,lastSide=null;
 
-function emptyState(){const s=sample();Object.assign(s,{players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],pairs:[],mix:false,tab:'agenda',toast:'',nid:1,eid:1});return s}
+function emptyState(){const s=sample();Object.assign(s,{players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],pairs:[],mix:false,house:{},tab:'agenda',toast:'',nid:1,eid:1});return s}
+/* a resenha real de Matão: primeiro uso e "Carregar exemplo" */
+function matao(){
+  const s=emptyState();
+  s.players=['Vitor Nascimento','Le','Rafael Moretti','Pedro Pedro','Jess Lunardi','Vinicius Chanes'].map((n,i)=>({id:i+1,n,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0}));
+  s.nid=7;s.per=3;s.sp='volei';
+  s.evs=[{id:'e1',n:'Vôlei na areia',sp:'volei',rep:false,dow:1,date:'2026-12-07',t:'18:20',f:'20:00',loc:'Ginásio de Matão · quadra de areia',addr:'Matão - SP',vagas:12,pay:'free',val:0,mval:0,prazo:2,min:6,paid:{},conf:[1,2,3,4,5,6],no:[],wait:[]}];
+  return s;
+}
 function sample(){
   const P=[['Dudu',4,'Levantador'],['Rafa',5,'Ponteiro'],['Japa',3,'Líbero'],['Biel',4,'Oposto'],['Tati',5,'Central'],['Mari',3,'Ponteira'],['Caio',2,'Coringa'],['Nando',4,'Central'],['Bia',3,'Levantadora'],['Gui',2,'Coringa'],['Paulinha',4,'Ponteira'],['Thiago',3,'Oposto'],['Ju',3,'Líbero'],['Pedrão',5,'Central'],['Lu',2,'Coringa'],['Marcão',3,'Coringa']].map((x,i)=>({id:i+1,n:x[0],l:x[1],p:x[2],g:['Tati','Mari','Bia','Paulinha','Ju','Lu'].includes(x[0])?'F':x[0]==='Você'?'':'M',fx:['Dudu','Bia'].includes(x[0]),mensal:[1,2,4,5,8,11].includes(i+1),mok:i+1!==8,furos:{6:1,13:2,10:1}[i+1]||0}));
   const s={sp:'volei',per:5,rule:'sorteio',max:2,tgt:{volei:25,futebol:2,basquete:15,futevolei:18},players:P,present:[2,5,1,8,11,4,6,9,12,3,7,14,10],A:[2,5,1,6,7],B:[8,11,4,9,3],Q:[12,14,10],st:{a:1,b:0},m:3,ev:[],h:[],clk:{left:600,run:false,at:0},tab:'agenda',sf:'hoje',stat:'pt',nid:18,eid:1,toast:'',evs:sampleEvs(),evOpen:null,evForm:false,mix:false,pairs:[{a:6,b:9,t:'j'}],dur:{volei:0,futebol:10,basquete:0,futevolei:0},by2:{volei:true,futebol:false,basquete:false,futevolei:true},house:{volei:['Saque por baixo liberado','Quem chega entra no fim da fila']}};
@@ -805,8 +813,8 @@ document.addEventListener('click',ev=>{
     case'sf':S.sf=x;break;
     case'stat':S.stat=x;break;
     case'newday':openConfirm('Começar um novo dia?','A presença, os times e a fila de hoje são zerados. Jogadores, histórico e stats continuam.','newdayok','Limpar presença');return;
-    case'demo':openConfirm('Carregar dados de exemplo?','Troca o que está no app por jogadores, jogos e partidas de exemplo.','demook','Carregar');return;
-    case'demook':closeSheet();S=sample();break;
+    case'demo':openConfirm('Carregar dados de exemplo?','Troca o que está no app pela resenha de Matão: 6 jogadores e o vôlei na areia de 07/12, das 18h20 às 20h.','demook','Carregar');return;
+    case'demook':closeSheet();S=matao();break;
     case'wipe':openConfirm('Apagar tudo?','Jogadores, jogos, partidas e estatísticas somem deste celular. Não dá pra desfazer.','wipeok','Apagar tudo');return;
     case'wipeok':closeSheet();S=emptyState();break;
     case'mark':{const e=evById(x);if(e)openMark(e);return}
@@ -844,7 +852,7 @@ setInterval(()=>{const c=$('clk');if(c&&S.clk.run){c.textContent=fmt(clockLeft()
 
 
 function start(){
-  S=load()||emptyState();S.toast='';
+  S=load()||matao();S.toast='';
   if(!S.evs){S.evs=[];S.evOpen=null}
   S.evs.forEach(e=>{if(e.addr===undefined)e.addr='';if(!e.pay){e.pay=e.val?'per':'free';e.mval=e.mval||0;e.prazo=e.prazo??6;e.min=e.min||Math.min(8,e.vagas);e.paid=e.paid||{}}});
   if(!S.pairs)S.pairs=[];if(S.mix===undefined)S.mix=false;
