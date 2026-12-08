@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">Quem Fica</string>
-    <string name="title_activity_main">Quem Fica</string>
-    <string name="package_name">dev.quemfica.app</string>
-    <string name="custom_url_scheme">dev.quemfica.app</string>
-</resources>
