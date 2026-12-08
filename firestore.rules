@@ -4,7 +4,7 @@ rules_version = '2';
 // - usuarios/{uid}: só o próprio usuário.
 // - convites/{token}: qualquer um com o token lê o nome do grupo (o token é o segredo); só organizador cria.
 // - grupos/{gid}: membros leem; organizadores (admins) escrevem; dono não pode ser tirado.
-//   Membro comum só mexe no próprio perfil. Quem tem o convite entra se mandar o token certo.
+//   Membro comum só mexe no próprio perfil e pode se acrescentar à lista de jogadores uma vez. Quem tem o convite entra se mandar o token certo.
 // - grupos/{gid}/dias: lances e partidas, só organizador escreve.
 // - grupos/{gid}/presencas/{ocorrência}: organizador escreve de todos; membro só a resposta do próprio jogador.
 service cloud.firestore {
@@ -16,6 +16,28 @@ service cloud.firestore {
     function myPid(gid) {
       let p = grupo(gid).perfis;
       return request.auth.uid in p && p[request.auth.uid].pid != null ? string(p[request.auth.uid].pid) : '__nenhum__';
+    }
+
+    // quem ainda não é ninguém na lista se acrescenta no fim, com nível padrão e sem vantagem
+    function entraNaLista() {
+      let antes = resource.data.dados;
+      let depois = request.resource.data.dados;
+      let novo = depois.players[antes.players.size()];
+      let eu = request.auth.uid;
+      return eu in resource.data.membros
+        && resource.data.perfis[eu].pid == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dados', 'perfis'])
+        && depois.diff(antes).affectedKeys().hasOnly(['players', 'nid'])
+        && depois.nid == antes.nid + 1
+        && depois.players == antes.players.concat([novo])
+        && novo.keys().hasOnly(['id', 'n', 'l', 'p', 'g', 'fx', 'mensal', 'mok', 'furos'])
+        && novo.id == antes.nid
+        && novo.n is string && novo.n.size() > 0 && novo.n.size() <= 48
+        && novo.l == 3 && novo.p == '' && novo.g == ''
+        && novo.fx == false && novo.mensal == false && novo.mok == true && novo.furos == 0
+        && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([eu])
+        && request.resource.data.perfis[eu].diff(resource.data.perfis[eu]).affectedKeys().hasOnly(['pid'])
+        && request.resource.data.perfis[eu].pid == novo.id;
     }
 
     match /usuarios/{uid} {
@@ -48,6 +70,8 @@ service cloud.firestore {
         || (request.auth.uid in resource.data.membros
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['perfis'])
           && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
+        // membro se acrescentando à lista de jogadores
+        || entraNaLista()
         // membro saindo do grupo
         || (request.auth.uid in resource.data.membros && request.auth.uid != resource.data.dono
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'perfis'])

@@ -94,7 +94,7 @@ As regras estão em `firestore.rules`. O app esconde os botões, mas quem garant
 
 - **Dono:** criou o grupo. Não pode ser tirado.
 - **Organiza (admins):** mexe em tudo: jogadores, níveis, jogos, times, placar, regras e membros.
-- **Joga:** vê tudo, toca em **Vou / Não vou** e escolhe qual jogador da lista é ele ("Quem sou eu").
+- **Joga:** vê tudo, toca em **Vou / Não vou** e escolhe qual jogador da lista é ("Quem sou eu") ou se acrescenta com o próprio nome.
 
 ### Como sincroniza
 

@@ -181,6 +181,8 @@ button,a,label,.chip{-webkit-user-select:none;user-select:none;-webkit-touch-cal
 .mk.nao{background:var(--ld15)}.mk.nao em{color:var(--ld16)}
 .cib.off{background:var(--ld17);text-decoration:line-through}
 .cib.off em{text-decoration:none}
+.note .row{flex:none}
+.note .btn{flex:none;white-space:nowrap}
 .notes{margin:0 0 12px;padding-left:18px;font-size:14px;color:var(--mute)}
 .sub{display:block;font-size:13px;color:var(--mute)}
 .pairs li{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px;flex-wrap:wrap}

@@ -33,7 +33,7 @@ async function boot() {
     localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }),
   });
   if (EMU) { A.connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true }); F.connectFirestoreEmulator(db, location.hostname, 8080); }
-  const { doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, deleteField, writeBatch } = F;
+  const { doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, deleteField, writeBatch, runTransaction } = F;
 
   const params = new URLSearchParams(location.search);
   const token = params.get('c');
@@ -112,6 +112,18 @@ async function boot() {
   C.switchGroup = gid => open(gid);
 
   /* perfil do próprio usuário: quem eu sou na lista */
+  /* quem não está na lista entra sozinho, com o próprio nome (as regras só deixam acrescentar a si mesmo) */
+  C.addMe = () => {
+    const gref = doc(db, 'grupos', C.gid), uid = C.user.uid, n = C.user.nome.slice(0, 24);
+    return runTransaction(db, async t => {
+      const d = (await t.get(gref)).data().dados, id = d.nid;
+      t.update(gref, {
+        'dados.players': [...d.players, { id, n, l: 3, p: '', g: '', fx: false, mensal: false, mok: true, furos: 0 }],
+        'dados.nid': id + 1,
+        [`perfis.${uid}.pid`]: id,
+      });
+    });
+  };
   C.pickPid = pid => updateDoc(doc(db, 'grupos', C.gid), { [`perfis.${C.user.uid}.pid`]: pid });
   /* só organizador */
   C.linkPid = (uid, pid) => updateDoc(doc(db, 'grupos', C.gid), { [`perfis.${uid}.pid`]: pid });

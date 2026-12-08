@@ -97,7 +97,7 @@ window.addEventListener('qfcloud',ev=>{
   const f=document.activeElement;
   if(t==='data'&&f&&$('view').contains(f)&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))viewDirty=true;else render();
   if(t==='data'&&sheetRefresh)sheetRefresh();
-  if(C.status==='ready'&&!askedPick&&!C.myPid()&&!sheet.classList.contains('on')&&(S.players.length||C.isAdmin())){askedPick=true;openPickMe()}
+  if(C.status==='ready'&&!askedPick&&!C.myPid()&&!sheet.classList.contains('on')){askedPick=true;openPickMe()}
 });
 document.addEventListener('focusout',()=>{if(viewDirty){viewDirty=false;setTimeout(render,0)}});
 const P=id=>S.players.find(p=>p.id===id)||{n:'?',l:1,p:''};
@@ -254,7 +254,8 @@ function openPickMe(){
   const taken=new Set(Object.entries(C.group.perfis).filter(([u,p])=>u!==C.user.uid&&p&&p.pid).map(([u,p])=>p.pid));
   openSheet('Quem é você',`<h3>Quem é você na lista?</h3><p>Assim suas confirmações e estatísticas ficam no seu nome.</p>
   ${S.players.length?`<ul class="list ci">${[...S.players].sort(byName).map(p=>`<li><button class="mk ${p.id===cur?'vai':''}" data-act="pickpid:${p.id}" ${taken.has(p.id)?'disabled':''}><span>${esc(p.n)}</span><em>${p.id===cur?'Sou eu':taken.has(p.id)?'Já tem dono':''}</em></button></li>`).join('')}</ul>`:''}
-  ${adm?`<button class="btn dark" style="width:100%;margin-top:12px" data-act="addme">Não estou na lista: me adicionar</button>`:`<p class="explain" style="margin-top:12px">Não achou seu nome? Peça pra quem organiza te adicionar na Galera.</p>`}
+  <p class="explain" style="margin-top:12px">Não achou seu nome? Entre na lista agora:</p>
+  <button class="btn lime" style="width:100%;margin-top:8px" data-act="addme">Entrar como ${esc(C.user.nome.slice(0,24))}</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Agora não</button>`);
 }
 function openMember(uid){
@@ -566,7 +567,7 @@ function vAgenda(){
   <h2 style="margin-top:0">Próximos jogos <small><button class="btn sm dark adm" data-act="evnew">+ Novo jogo</button></small></h2>
   <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Galera, depois crie o primeiro jogo aqui.'+(cloud?'':' Quer ver como fica? Galera › Carregar exemplo.')+'</span></div>')}</div>
   ${past.length?`<h2>Já rolaram <small>${past.length}</small></h2><div class="list past" style="display:grid;gap:10px">${past.map(e=>ecard(e,false)).join('')}</div>`:''}
-  <p class="explain" style="margin-top:12px">${!cloud?'Sem conta, você marca quem vai. Entrando com o Google (Galera › Conta), cada um confirma pelo próprio celular.':member()?'Toque em Vou ou Não vou. Quem organiza vê na hora.':'Quem entrou pelo link confirma sozinho. Você também pode marcar por qualquer um.'}</p>`;
+  <p class="explain" style="margin-top:12px">${member()&&!evs.length?'':!cloud?'Sem conta, você marca quem vai. Entrando com o Google (Galera › Conta), cada um confirma pelo próprio celular.':member()?'Toque em Vou ou Não vou. Quem organiza vê na hora.':'Quem entrou pelo link confirma sozinho. Você também pode marcar por qualquer um.'}</p>`;
 }
 let ciOff=[];
 let installEv=null;
@@ -606,7 +607,7 @@ document.addEventListener('click',ev=>{
   if(!el){if(ev.target===sheet)closeSheet();return}
   const [a,x,y,z]=el.dataset.act.split(':');
   const N=S.per;
-  if(member()&&!'tab evo evback close toast sport sf stat evinv evcopy rshare rcopy install noinstall me pickme pickpid signin signout uselocal gocloud join nojoin grps grp newgrp leave reload copylink'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
+  if(member()&&!'tab evo evback close toast sport sf stat evinv evcopy rshare rcopy install noinstall me pickme pickpid addme signin signout uselocal gocloud join nojoin grps grp newgrp leave reload copylink'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
   switch(a){
     case'signin':QF().signIn();return;
     case'signout':QF().signOut();return;
@@ -625,7 +626,9 @@ document.addEventListener('click',ev=>{
     case'newinvok':closeSheet();QF().newInvite().then(()=>{S.toast='Link novo criado. Mande de novo no grupo.';render()});return;
     case'pickme':openPickMe();return;
     case'pickpid':closeSheet();QF().pickPid(+x).then(()=>{S.toast=`Pronto: você é ${P(+x).n} na lista.`;render()});return;
-    case'addme':{closeSheet();const C=QF(),nid=S.nid++;S.players.push({id:nid,n:C.user.nome,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0});save();C.pickPid(nid);S.toast='Você entrou na lista de jogadores.';break}
+    case'addme':{closeSheet();const C=QF();
+      if(!C.isAdmin()){C.addMe().then(()=>{S.toast='Pronto, você entrou na lista.';render()}).catch(e=>{console.error(e);S.toast='Não deu pra te adicionar. Peça pra quem organiza te colocar na Galera.';render()});return}
+      const nid=S.nid++;S.players.push({id:nid,n:C.user.nome.slice(0,24),l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0});save();C.pickPid(nid);S.toast='Você entrou na lista de jogadores.';break}
     case'memb':openMember(x);return;
     case'admin':closeSheet();QF().setAdmin(x,y==='1');return;
     case'kick':openConfirm('Tirar do grupo?',`${esc((QF().group.perfis[x]||{}).nome||'Essa pessoa')} deixa de ver os jogos. Pra voltar, precisa de convite.`,'kickok:'+x,'Tirar');return;
