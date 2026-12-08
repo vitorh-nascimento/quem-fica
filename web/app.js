@@ -188,7 +188,7 @@ function togglePres(id){
 /* views */
 function vJogo(){
   const a=sc('a'),b=sc('b'),w=winner(),t=S.tgt[S.sp],cur=S.ev.filter(e=>e.m===S.m);
-  const side=s=>`<div class="side ${s}"><h3>${SIDE[s]}</h3><div class="streak">${S.st[s]?S.st[s]+(S.st[s]>1?' vitórias seguidas':' vitória seguida'):'desafiante'}</div><div class="big${lastSide===s?' pop':''}">${s==='a'?a:b}</div><div class="pts">${sp().btn.map(v=>`<button data-act="add:${s}:${v}">+${v}</button>`).join('')}<button class="minus" data-act="minus:${s}" aria-label="Tirar ponto do ${SIDE[s]}">−</button></div></div>`;
+  const side=s=>`<div class="side ${s}"><h3>${SIDE[s]}</h3><div class="streak">${S.st[s]?S.st[s]+(S.st[s]>1?' vitórias seguidas':' vitória seguida'):'sem vitória ainda'}</div><div class="big${lastSide===s?' pop':''}">${s==='a'?a:b}</div><div class="pts">${sp().btn.map(v=>`<button data-act="add:${s}:${v}">+${v}</button>`).join('')}<button class="minus" data-act="minus:${s}" aria-label="Tirar ponto do ${SIDE[s]}">−</button></div></div>`;
   const rule=t>0?`${sp().n} até ${t} ${sp().unit}${by2()?', vira de 2':''}`:`${sp().n}, placar livre`;
   const cnt=id=>{const n=cur.filter(e=>e.pid===id).length;return n?n+(n>1?' lances':' lance'):''};
   const team=s=>`<ul>${(s==='a'?S.A:S.B).map(id=>`<li><button class="pl" data-act="pl:${id}"><span>${nm(id)}</span><em>${cnt(id)}</em></button></li>`).join('')||'<li class="empty">Sem jogadores</li>'}</ul>`;
@@ -198,7 +198,7 @@ function vJogo(){
   <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
   ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><span>Confirme pra girar o rodízio: perdedor sai, fila entra.</span><button class="btn" data-act="fin:${w}">Confirmar e próxima partida</button></div>`:
   `<div class="row"><button class="btn" data-act="fin:a">${SIDE.a} venceu</button><button class="btn" data-act="fin:b">${SIDE.b} venceu</button></div>`}
-  <h2>Em quadra <small>toque no jogador pra lançar stats</small></h2>
+  <h2>Em quadra <small>toque no nome pra anotar jogadas</small></h2>
   <div class="court">${team('a')}${team('b')}</div>
   <h2>Lances <small>${cur.length?`<button class="btn sm" data-act="undo">Desfazer último</button>`:''}</small></h2>
   <ul class="list feed">${cur.slice(-6).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${statN(e.k)}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${e.t}</span></li>`).join('')||'<li class="empty">Nenhum lance ainda. Toque em +1 pra começar.</li>'}</ul>`;
@@ -206,8 +206,9 @@ function vJogo(){
 function vTimes(){
   const N=S.per,today_=S.h.filter(h=>h.d===today()&&h.sp===S.sp);
   const card=teamCard;
-  const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Perdedor sai e o desafiante é sorteado entre quem espera.`;
+  const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Quem perde sai, e o próximo time é sorteado entre quem está esperando.`;
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}<div class="teams">${card('a')}${card('b')}</div>
+  ${S.present.length?'':'<p class="explain" style="margin-top:10px">Pra montar os times, marque primeiro quem chegou na aba Galera.</p>'}
   <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button><button class="btn" data-act="fill">Completar com a fila</button></div>
   <h2>Fila <small>${S.Q.length} esperando</small></h2>
   <ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}${i===0?' <span class="tag q">próximo time</span>':''}</span><span class="stars">${stars(P(id).l)}</span></li>`).join('')||'<li class="empty">Ninguém na fila. Se o perdedor tiver que sair, ele volta direto.</li>'}</ul>
@@ -266,13 +267,14 @@ function openMember(uid){
 function vGalera(){
   const pres=S.present.map(P),abs=S.players.filter(p=>!S.present.includes(p.id)).sort(byName);
   const where=id=>{const s=sideOf(id);if(s)return`<span class="tag ${s}">${SIDE[s]}</span>`;const q=S.Q.indexOf(id);return q>=0?`<span class="tag q">fila ${q+1}º</span>`:''};
-  const row=p=>{const on=S.present.includes(p.id),ord=S.present.indexOf(p.id)+1;return`<li><button class="check ${on?'on':''}" data-act="pres:${p.id}" aria-pressed="${on}" aria-label="${on?'Marcar ausente':'Marcar presente'}: ${esc(p.n)}">${on?ord+'º':''}</button><button class="nm" data-act="editp:${p.id}">${esc(p.n)} ${on?where(p.id):''}<small>${esc(p.p||'Sem posição')}${p.fx?' · fixo':''}${p.mensal?' · mensalista':''}${furosOf(p.id)?` · <span class="furo">${furosOf(p.id)} furo${furosOf(p.id)>1?'s':''}</span>`:''} · editar</small></button><span class="lv" aria-label="Nível">${[1,2,3,4,5].map(n=>`<button class="${n<=p.l?'on':''}" data-act="lvl:${p.id}:${n}" aria-label="Nível ${n}">★</button>`).join('')}</span></li>`};
+  const row=p=>{const on=S.present.includes(p.id),ord=S.present.indexOf(p.id)+1;return`<li><button class="check ${on?'on':''}" data-act="pres:${p.id}" aria-pressed="${on}" aria-label="${on?'Marcar ausente':'Marcar presente'}: ${esc(p.n)}">${on?ord+'º':''}</button><button class="nm" data-act="editp:${p.id}">${esc(p.n)} ${on?where(p.id):''}<small>${esc(p.p||'Sem posição')}${p.fx?' · fixo':''}${p.mensal?' · mensalista':''}${furosOf(p.id)?` · <span class="furo">${furosOf(p.id)} falta${furosOf(p.id)>1?'s':''}</span>`:''} · editar</small></button><span class="lv" aria-label="Nível">${[1,2,3,4,5].map(n=>`<button class="${n<=p.l?'on':''}" data-act="lvl:${p.id}:${n}" aria-label="Nível ${n}">★</button>`).join('')}</span></li>`};
   return `${S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}${ready()?vGrupo()+'<h2>Jogadores</h2>':''}<button class="btn dark adm" style="width:100%" data-act="newp">+ Novo jogador</button>
   <h2>Presentes hoje <small>${pres.length} de ${S.players.length} · ordem de chegada</small></h2>
+  <p class="explain adm">Toque no quadrado de quem chegou. As estrelas são o nível de cada um e ajudam a montar times parelhos.</p>
   <ul class="list who">${pres.map(row).join('')||`<li class="empty">${S.players.length?'Marque quem chegou. O número vira a ordem da fila.':'Ninguém cadastrado ainda. Toque em “+ Novo jogador” pra começar.'}</li>`}</ul>
   <h2>Não vieram</h2>
   <ul class="list who">${abs.map(row).join('')||`<li class="empty">${S.players.length?'Todo mundo veio.':'—'}</li>`}</ul>
-  <button class="btn adm" style="width:100%;margin-top:16px" data-act="newday">Novo dia: limpar presença</button>
+  <button class="btn adm" style="width:100%;margin-top:16px" data-act="newday">Começar um novo dia</button>
   ${cloud?(admin()?`<h2>Backup</h2><p class="explain" style="margin-bottom:8px">Os dados ficam na nuvem do grupo. Se quiser, guarde uma cópia em arquivo.</p><div class="row"><button class="btn sm" data-act="backup">Salvar backup</button></div>`:''):`
   ${HAS_CLOUD?`<h2>Conta</h2><p class="explain" style="margin-bottom:8px">Entre com o Google pra criar um grupo e a galera confirmar presença pelo próprio celular.</p><button class="btn gbtn" style="width:100%" data-act="gocloud">${GICON}Entrar com Google</button>`:''}
   <h2>Dados do app <small>só neste aparelho</small></h2>
@@ -313,14 +315,14 @@ function vStats(){
   <h2>Ranking</h2>
   <div class="chips">${sp().stats.map(([k,n])=>`<button class="chip ${S.stat===k?'on':''}" data-act="stat:${k}">${n}</button>`).join('')}</div>
   <ul class="list bars" style="margin-top:8px">${lead.map((r,i)=>`<li><b style="text-align:left;color:var(--mute)">${i+1}</b><div class="bar"><i style="width:${(r[S.stat]/mx*100).toFixed(0)}%"></i><span>${esc(r.n)}</span></div><b>${r[S.stat]}</b></li>`).join('')||'<li class="empty">Ninguém registrou isso ainda.</li>'}</ul>
-  <h2>Tabela</h2>
+  <h2>Tabela <small>J = jogos · V = vitórias</small></h2>
   <div class="scroll"><table><thead><tr><th>Jogador</th><th>J</th><th>V</th>${sp().stats.map(([k,n])=>`<th title="${n}">${SHORT[k]||n}</th>`).join('')}</tr></thead><tbody>${rows.sort((x,y)=>y[keys[0]]-x[keys[0]]).map(r=>`<tr><td>${esc(r.n)}</td><td>${r.j}</td><td>${r.v}</td>${keys.map(k=>`<td>${r[k]}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${keys.length+3}" class="empty">Sem dados ainda.</td></tr>`}</tbody></table></div>`;
 }
 
 function vRegras(){
   const N=S.per,s=sp(),t=S.tgt[S.sp],mins=(S.dur[S.sp]||0),house=S.house[S.sp]||[];
   const sugg=(HOUSE[S.sp]||[]).filter(x=>!house.includes(x));
-  const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Perdedor sai e o desafiante é sorteado entre quem espera.`;
+  const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Quem perde sai, e o próximo time é sorteado entre quem está esperando.`;
   return `<p class="explain">Regras de ${s.n.toLowerCase()}. Pra mudar de esporte, use os botões lá em cima.</p>
   <h2>Partida</h2>
   <div class="card set">
@@ -338,7 +340,7 @@ function vRegras(){
   <h2>Sorteio</h2>
   <div class="card set">
     <div><span>Times mistos<small class="sub">equilibra homens e mulheres</small></span><span class="seg"><button class="${S.mix?'':'on'}" data-act="mix:0">Não</button><button class="${S.mix?'on':''}" data-act="mix:1">Sim</button></span></div>
-    <p class="explain">Goleiro, levantador ou quem estiver marcado como fixo cai um em cada time. O nível de cada um só aparece pra você.</p>
+    <p class="explain">Goleiro, levantador ou quem estiver marcado como fixo cai um em cada time. As estrelas de nível só aparecem pra quem organiza.</p>
     <div><span>Duplas<small class="sub">quem joga junto ou separado</small></span><button class="btn sm dark" data-act="pairnew">+ Regra</button></div>
     <ul class="list pairs">${(S.pairs||[]).map((r,i)=>`<li><span>${nm(r.a)} ${r.t==='j'?'+':'×'} ${nm(r.b)} <span class="tag q">${r.t==='j'?'juntos se der':'sempre separados'}</span></span><button class="btn sm" data-act="pairdel:${i}" aria-label="Remover regra">Remover</button></li>`).join('')||'<li class="empty">Nenhuma regra de dupla.</li>'}</ul>
   </div>
@@ -369,7 +371,7 @@ function openRules(){
 const sheet=$('sheet');
 function openWho(side){
   const t=side==='a'?S.A:S.B;
-  sheet.innerHTML=`<div role="dialog" aria-label="Quem fez o ponto"><h3>Quem fez? <span class="tag ${side}">${SIDE[side]}</span></h3><p>Já contou no placar. Escolha o autor pra entrar nas stats.</p><div class="grid2">${t.map(id=>`<button class="btn" data-act="who:${id}">${nm(id)}</button>`).join('')}<button class="btn dark" data-act="close">Sem autor / erro do outro</button></div></div>`;
+  sheet.innerHTML=`<div role="dialog" aria-label="Quem fez o ponto"><h3>Quem fez? <span class="tag ${side}">${SIDE[side]}</span></h3><p>O ponto já contou. Quem fez? Isso entra no ranking.</p><div class="grid2">${t.map(id=>`<button class="btn" data-act="who:${id}">${nm(id)}</button>`).join('')}<button class="btn dark" data-act="close">Não sei / erro do outro time</button></div></div>`;
   sheet.classList.add('on');
 }
 function openPl(id){
@@ -408,7 +410,7 @@ function openInvite(e){
 }
 function openCheckin(e){
   const came=e.conf.filter(x=>!ciOff.includes(x));
-  openSheet('Check-in',`<h3>Check-in na quadra</h3><p>Toque em quem confirmou e não veio. Conta como furo no histórico.</p>
+  openSheet('Chamada',`<h3>Chamada na quadra</h3><p>Toque em quem disse que vinha e não apareceu. Fica anotado como falta.</p>
   <ul class="list ci">${e.conf.map((id,i)=>{const off=ciOff.includes(id);return`<li><button class="cib ${off?'off':''}" data-act="ci:${e.id}:${id}"><b>${i+1}</b><span>${nm(id)}</span><em>${off?'Faltou':'Chegou'}</em></button></li>`}).join('')}</ul>
   <div class="grid2" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn dark" data-act="ciok:${e.id}">Começar com ${came.length}</button></div>`);
 }
@@ -443,7 +445,7 @@ function openPlayer(id){
     <label class="ck w"><input type="checkbox" id="pf-fx" ${p.fx?'checked':''}> Fixo: goleiro ou levantador (um em cada time)</label>
     <div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn lime" type="submit">${id?'Salvar':'Adicionar'}</button></div></form>`);
 }
-function teamCard(s){const t=s==='a'?S.A:S.B,N=S.per;return`<div class="card ${s}"><h3>${SIDE[s]}</h3><p>Nível ${avg(t)} · ${S.st[s]?S.st[s]+(S.st[s]>1?' seguidas':' seguida'):'desafiante'}${t.length<N?` · falta ${N-t.length}`:''}</p><ul class="list">${t.map(id=>`<li><span>${nm(id)}</span><span class="stars">${stars(P(id).l)}</span></li>`).join('')||'<li class="empty">vazio</li>'}</ul></div>`}
+function teamCard(s){const t=s==='a'?S.A:S.B,N=S.per;return`<div class="card ${s}"><h3>${SIDE[s]}</h3><p><span class="lvt">Nível ${avg(t)} · </span>${S.st[s]?S.st[s]+(S.st[s]>1?' seguidas':' seguida'):'sem vitória ainda'}${t.length<N?` · ${N-t.length>1?'faltam':'falta'} ${N-t.length}`:''}</p><ul class="list">${t.map(id=>`<li><span>${nm(id)}</span><span class="stars">${stars(P(id).l)}</span></li>`).join('')||'<li class="empty">vazio</li>'}</ul></div>`}
 function openDrawn(){
   openSheet('Times sorteados',`<h3>Times sorteados</h3><p>Entre os ${S.A.length+S.B.length} primeiros da lista. ${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila.</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
   <div class="teams" style="margin-bottom:12px">${teamCard('a')}${teamCard('b')}</div>
@@ -494,7 +496,7 @@ function payOf(e,pid){
 const settled=(e,pid)=>{const x=payOf(e,pid);return !x||x[2]==='ok'};
 function evStart(e){const d=nextDate(e),[h,m]=e.t.split(':').map(Number);d.setHours(h,m,0,0);return d}
 function pastDeadline(e){return e.prazo>0&&Date.now()>evStart(e)-e.prazo*36e5}
-function deadlineTxt(e){if(!e.prazo)return'Pode desistir até a hora do jogo';const d=new Date(evStart(e)-e.prazo*36e5);return`Desistir sem contar furo até ${DOW[d.getDay()]}, ${hrs(dd(d.getHours())+':'+dd(d.getMinutes()))}`}
+function deadlineTxt(e){if(!e.prazo)return'Pode desistir até a hora do jogo';const d=new Date(evStart(e)-e.prazo*36e5);return`Dá pra desistir sem levar falta até ${DOW[d.getDay()]}, ${hrs(dd(d.getHours())+':'+dd(d.getMinutes()))}`}
 /* Presença: cada resposta é um registro com horário; quem vai, espera e não vai saem dele.
    A chave é a ocorrência (jogo@data), então jogo semanal começa zerado toda semana. */
 const occ=e=>e.id+'@'+ymd(nextDate(e));
@@ -531,24 +533,25 @@ function ecard(e,open){
   return`<div class="ecard"><button class="ehead" ${open?'':`data-act="evo:${e.id}"`}><span class="evd"><b>${DOW[d.getDay()].toUpperCase()}</b>${d.getDate()}</span><span><b>${esc(e.n)}</b><small>${esc(whenTxt(e))} · ${esc(e.loc)}</small></span><span class="tag q">${SP[e.sp].n}</span></button>
   <div class="evv"><span>${c} de ${e.vagas} vagas confirmadas</span><span>${payTxt(e)}</span></div><div class="evbar"><i style="width:${pct.toFixed(0)}%"></i></div>
   <div class="evv"><span class="${c<e.min?'warnt':'okt'}">${c<e.min?`Faltam ${e.min-c} pro mínimo de ${e.min}`:'Jogo garantido'}</span><span>${e.pay==='free'?'Quadra pública ou já paga':`Pagos ${e.conf.filter(x=>settled(e,x)).length} de ${c}`}</span></div>
-  ${member()?meRow(e):`<div class="evb"><button class="btn" data-act="mark:${e.id}">Marcar presença</button><button class="btn" data-act="evinv:${e.id}">Convidar</button></div>`}
+  ${member()?meRow(e):`<div class="evb"><button class="btn" data-act="mark:${e.id}">Marcar presença</button><button class="btn" data-act="evinv:${e.id}">Convidar a galera</button></div>`}
   ${e.wait.length?`<small class="evw">${e.wait.length} na lista de espera</small>`:''}</div>`;
 }
 function vAgenda(){
   const e=S.evOpen&&evById(S.evOpen);
   if(e){
     const chip=id=>{const x=payOf(e,id);return x?`<button class="pchip ${x[2]}" data-act="paytog:${e.id}:${id}" title="Toque pra marcar como pago">${x[1]}</button>`:''};
-    const lst=(ids,num,pay)=>ids.length?`<ol class="olist" ${num?'':'style="list-style:none;padding-left:0"'}>${ids.map(id=>`<li><span>${nm(id)}${P(id).mensal&&e.pay==='mensal'?' <span class="tag q">M</span>':''}${furosOf(id)?` <span class="furo">${furosOf(id)} furo${furosOf(id)>1?'s':''}</span>`:''}</span>${pay?chip(id):`<span class="stars">${stars(P(id).l)}</span>`}</li>`).join('')}</ol>`:'<p class="empty">Ninguém.</p>';
-    return`<div class="row" style="justify-content:space-between;margin-bottom:10px"><button class="btn sm" data-act="evback">← Agenda</button><button class="btn sm adm" data-act="evdel:${e.id}">Excluir jogo</button></div>
+    const lst=(ids,num,pay)=>ids.length?`<ol class="olist" ${num?'':'style="list-style:none;padding-left:0"'}>${ids.map(id=>`<li><span>${nm(id)}${P(id).mensal&&e.pay==='mensal'?' <span class="tag q">mensalista</span>':''}${furosOf(id)?` <span class="furo">${furosOf(id)} falta${furosOf(id)>1?'s':''}</span>`:''}</span>${pay?chip(id):`<span class="stars">${stars(P(id).l)}</span>`}</li>`).join('')}</ol>`:'<p class="empty">Ninguém.</p>';
+    return`<div class="row" style="justify-content:space-between;margin-bottom:10px"><button class="btn sm" data-act="evback">← Agenda</button></div>
     ${ecard(e,true)}
     <div class="addr"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span><b>${esc(e.loc)}</b>${e.addr?esc(e.addr):'Sem endereço cadastrado'}</span><a target="_blank" rel="noopener" class="btn sm" href="${esc(mapUrl(e))}">Abrir no mapa</a></div>
-    <div class="grid2" style="margin-top:10px"><button class="btn" data-act="evinv:${e.id}">Convidar no WhatsApp</button><a target="_blank" rel="noopener" class="btn" href="${esc(gcal(e))}">Adicionar ao Google Agenda</a></div>
-    <div class="rulesbox"><span>${deadlineTxt(e)}; depois disso conta furo.</span><span>Mínimo de ${e.min} pra acontecer: se não bater até ${Math.max(e.prazo,1)}h antes, melhor desmarcar e avisar o grupo.</span>${e.pay==='mensal'?'<span>Mensalista tem prioridade na vaga até 24h antes.</span>':''}</div>
-    <button class="btn dark adm" style="width:100%;margin-top:10px" data-act="evstart:${e.id}">Fazer check-in e começar o jogo</button>
-    <h2>Confirmados <small><button class="btn sm dark adm" data-act="mark:${e.id}">Marcar presença</button></small></h2>
+    <a target="_blank" rel="noopener" class="btn linkb" style="margin-top:10px" href="${esc(gcal(e))}">Adicionar ao Google Agenda</a>
+    <div class="rulesbox"><span>${deadlineTxt(e)}. Depois disso conta como falta.</span><span>Mínimo de ${e.min} pra acontecer: se não bater até ${Math.max(e.prazo,1)}h antes, melhor desmarcar e avisar o grupo.</span>${e.pay==='mensal'?'<span>Quando lota, mensalista tem prioridade na vaga.</span>':''}</div>
+    <button class="btn dark adm" style="width:100%;margin-top:10px" data-act="evstart:${e.id}">Fazer a chamada e começar o jogo</button>
+    <h2>Confirmados <small>${e.conf.length}</small></h2>
     <p class="explain" style="margin-bottom:6px">A ordem de confirmação vira a ordem da fila no dia.${e.pay==='free'?'':' Organizador toca no status pra confirmar o pagamento.'}</p>${lst(e.conf,1,e.pay!=='free')}
     <h2>Lista de espera <small>${e.wait.length}</small></h2>${lst(e.wait,1)}
-    <h2>Não vão <small>${e.no.length}</small></h2>${lst(e.no,0)}`;
+    <h2>Não vão <small>${e.no.length}</small></h2>${lst(e.no,0)}
+    <button class="btn adm" style="width:100%;margin-top:24px" data-act="evdel:${e.id}">Excluir este jogo</button>`;
   }
   const t0=new Date();t0.setHours(0,0,0,0);
   const all=[...S.evs].sort((a,b)=>nextDate(a)-nextDate(b)),evs=all.filter(e=>e.rep||nextDate(e)>=t0),past=all.filter(e=>!e.rep&&nextDate(e)<t0).reverse();
@@ -575,7 +578,7 @@ function startEv(e,came){
   miss.forEach(id=>{P(id).furos=(P(id).furos||0)+1});
   S.sp=e.sp;S.stat=SP[e.sp].stats[0][0];
   S.present=[...came];S.A=[];S.B=[];S.Q=[...came];S.st={a:0,b:0};newMatch();
-  S.toast=`${came.length} de “${esc(e.n)}” fizeram check-in, na ordem em que confirmaram.`+(miss.length?` Furo registrado: ${miss.map(nm).join(', ')}.`:'')+' Chegou mais alguém? Cadastre aqui; depois é sortear.';
+  S.toast=`${came.length} de “${esc(e.n)}” chegaram e estão na fila, na ordem em que confirmaram.`+(miss.length?` Falta anotada: ${miss.map(nm).join(', ')}.`:'')+' Chegou mais alguém? Cadastre aqui; depois é sortear.';
   S.evOpen=null;S.tab='galera';
 }
 
@@ -622,7 +625,7 @@ document.addEventListener('click',ev=>{
     case'kickok':closeSheet();QF().removeMember(x);return;
     case'me':{const e=evById(x),pid=QF().myPid();if(!e||!pid)break;derive(e);const cur=markState(e,pid);
       if(y==='vai'){if(cur==='vai'||cur==='espera')break;setPres(e,pid,'vai')}
-      else{if(cur==='nao')break;const late=cur==='vai'&&pastDeadline(e);if(late)S.toast='Você desistiu depois do prazo: conta como furo.';setPres(e,pid,'nao',late)}
+      else{if(cur==='nao')break;const late=cur==='vai'&&pastDeadline(e);if(late)S.toast='Você desistiu depois do prazo: conta como falta.';setPres(e,pid,'nao',late)}
       break}
     case'tab':closeSheet();S.tab=x;if(x==='agenda')S.evOpen=null;$('view').scrollTop=0;break;
     case'evo':S.evOpen=x;$('view').scrollTop=0;break;
@@ -676,7 +679,7 @@ document.addEventListener('click',ev=>{
     case'tgt':S.tgt[S.sp]=Math.max(0,S.tgt[S.sp]+ +x);break;
     case'sf':S.sf=x;break;
     case'stat':S.stat=x;break;
-    case'newday':openConfirm('Começar um novo dia?','A presença, os times e a fila de hoje são zerados. Jogadores, histórico e stats continuam.','newdayok','Limpar presença');return;
+    case'newday':openConfirm('Começar um novo dia?','A presença, os times e a fila de hoje são zerados. Jogadores, histórico e ranking continuam.','newdayok','Começar');return;
     case'demo':openConfirm('Carregar dados de exemplo?','Troca o que está no app pela resenha de Matão: 6 jogadores e o vôlei na areia de 07/12, das 18h20 às 20h.','demook','Carregar');return;
     case'demook':closeSheet();S=matao();migrate();break;
     case'wipe':openConfirm('Apagar tudo?','Jogadores, jogos, partidas e estatísticas somem deste aparelho. Não dá pra desfazer.','wipeok','Apagar tudo');return;
@@ -685,7 +688,7 @@ document.addEventListener('click',ev=>{
     case'mk':{const e=evById(x),id=+y;if(!e)return;derive(e);const st=markState(e,id);
       if(st==='')setPres(e,id,'vai');
       else if(st==='nao')setPres(e,id,null);
-      else{const late=st==='vai'&&pastDeadline(e);if(late)S.toast=`${nm(id)} desistiu depois do prazo: furo registrado.`;setPres(e,id,'nao',late)}
+      else{const late=st==='vai'&&pastDeadline(e);if(late)S.toast=`${nm(id)} desistiu depois do prazo: falta anotada.`;setPres(e,id,'nao',late)}
       save();render();openMark(e);return}
   }
   save();render();

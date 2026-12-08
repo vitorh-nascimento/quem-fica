@@ -216,3 +216,6 @@ body.member .adm{display:none}
 .mem i{display:grid;place-items:center;background:var(--soft);font-style:normal;font-weight:700}
 .mem b{display:block;line-height:1.25;overflow-wrap:anywhere}
 .mem small{color:var(--mute);font-size:13px}
+
+.linkb{display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;color:inherit}
+body.member .stars,body.member .lv,body.member .lvt,body.member .notes{display:none}
