@@ -1,7 +1,7 @@
 /* Quem Fica: funciona sem internet.
    Arquivos do app vêm do cache na hora e são atualizados em segundo plano
    (stale-while-revalidate). Ao mudar a lista abaixo, suba VERSION. */
-const VERSION = 'qf-v6';
+const VERSION = 'qf-v7';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/cloud.js', '/firebase-config.js', '/manifest.webmanifest',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
@@ -30,7 +30,7 @@ self.addEventListener('fetch', e => {
       (await cache.match(req)) || fetch(req).then(res => { if (res.ok) cache.put(req, res.clone()); return res; })));
     return;
   }
-  if (url.origin !== location.origin) return;
+  if (url.origin !== location.origin || url.pathname.startsWith('/__/')) return; // /__/ é o login do Google
   const key = req.mode === 'navigate' ? '/' : req;
   e.respondWith(caches.open(VERSION).then(async cache => {
     const hit = await cache.match(key);

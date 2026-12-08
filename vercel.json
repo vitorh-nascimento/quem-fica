@@ -5,6 +5,10 @@
   "installCommand": "",
   "outputDirectory": "web",
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/__/auth/:path*", "destination": "https://quem-fica.firebaseapp.com/__/auth/:path*" },
+    { "source": "/__/firebase/:path*", "destination": "https://quem-fica.firebaseapp.com/__/firebase/:path*" }
+  ],
   "headers": [
     { "source": "/sw.js", "headers": [
       { "key": "Cache-Control", "value": "no-cache" },
