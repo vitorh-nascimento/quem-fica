@@ -1,7 +1,7 @@
 /* Quem Fica: funciona sem internet.
-   Arquivos do app vêm do cache na hora e são atualizados em segundo plano
-   (stale-while-revalidate). Ao mudar a lista abaixo, suba VERSION. */
-const VERSION = 'qf-v8';
+   Com internet, os arquivos vêm sempre atualizados; sem ela, vêm do cache.
+   Ao mudar a lista abaixo, suba VERSION. */
+const VERSION = 'qf-v9';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/cloud.js', '/firebase-config.js', '/manifest.webmanifest',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
@@ -32,12 +32,17 @@ self.addEventListener('fetch', e => {
   }
   if (url.origin !== location.origin || url.pathname.startsWith('/__/')) return; // /__/ é o login do Google
   const key = req.mode === 'navigate' ? '/' : req;
+  // fontes e ícones não mudam: cache primeiro. O resto vem da rede, pra versão nova aparecer na hora;
+  // sem internet (ou com sinal ruim por mais de 3 s) usa o que está guardado.
+  const fixo = /^\/(fonts|icons)\//.test(url.pathname);
   e.respondWith(caches.open(VERSION).then(async cache => {
     const hit = await cache.match(key);
-    const net = fetch(req).then(res => {
+    if (hit && fixo) return hit;
+    const net = fetch(req.url, { cache: 'no-cache' }).then(res => {
       if (res.ok) cache.put(key, res.clone());
       return res;
-    }).catch(() => hit);
-    return hit || net;
+    });
+    if (!hit) return net;
+    return Promise.race([net, new Promise(r => setTimeout(r, 3000, hit))]).then(r => r.ok ? r : hit, () => hit);
   }));
 });

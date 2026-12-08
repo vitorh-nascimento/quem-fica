@@ -97,7 +97,10 @@ window.addEventListener('qfcloud',ev=>{
   const f=document.activeElement;
   if(t==='data'&&f&&$('view').contains(f)&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))viewDirty=true;else render();
   if(t==='data'&&sheetRefresh)sheetRefresh();
-  if(C.status==='ready'&&!askedPick&&!C.myPid()&&!sheet.classList.contains('on')){askedPick=true;openPickMe()}
+  // só depois dos dados chegarem: sem nome livre na lista, entra direto; senão pergunta quem é
+  if(t==='data'&&C.status==='ready'&&!askedPick&&!C.myPid()&&!sheet.classList.contains('on')){
+    askedPick=true;if(!C.isAdmin()&&!freePlayers().length)joinList();else openPickMe();
+  }
 });
 document.addEventListener('focusout',()=>{if(viewDirty){viewDirty=false;setTimeout(render,0)}});
 const P=id=>S.players.find(p=>p.id===id)||{n:'?',l:1,p:''};
@@ -249,15 +252,21 @@ function vGrupo(){
   <ul class="list mem">${ms.map(m=>`<li>${m.foto?`<img src="${esc(m.foto)}" alt="" width="36" height="36" referrerpolicy="no-referrer">`:`<i>${first(m.nome).charAt(0)}</i>`}<span><b>${esc(m.nome)}${m.u===me?' (você)':''}</b><small>${role(m.u)} · ${m.pid?`na lista como ${nm(m.pid)}`:'sem jogador ligado'}</small></span>${adm&&m.u!==me&&m.u!==g.dono?`<button class="btn sm" data-act="memb:${m.u}">Gerenciar</button>`:m.u===me?`<button class="btn sm" data-act="pickme">Quem sou eu</button>`:''}</li>`).join('')}</ul>
   <div class="row" style="margin-top:10px">${adm?'<button class="btn sm" data-act="newinv">Trocar link de convite</button>':''}<button class="btn sm" data-act="grps">Meus grupos</button>${C.isOwner()?'':'<button class="btn sm" data-act="leave">Sair do grupo</button>'}<button class="btn sm" data-act="signout">Sair da conta</button></div>`;
 }
+const takenPids=()=>new Set(Object.entries(QF().group.perfis).filter(([u,p])=>u!==QF().user.uid&&p&&p.pid).map(([u,p])=>p.pid));
+const freePlayers=()=>{const t=takenPids();return S.players.filter(p=>!t.has(p.id)).sort(byName)};
+/* quem só joga entra na lista com o nome do Google, sem precisar de quem organiza */
+function joinList(){
+  QF().addMe().then(()=>{S.toast='Pronto, você está na lista de jogadores.';render()})
+    .catch(e=>{console.error(e);S.toast='Não deu pra te colocar na lista. Confira a internet e toque em “Entrar na lista”.';render()});
+}
 function openPickMe(){
-  const C=QF(),cur=C.myPid(),adm=C.isAdmin();
-  const taken=new Set(Object.entries(C.group.perfis).filter(([u,p])=>u!==C.user.uid&&p&&p.pid).map(([u,p])=>p.pid));
-  openSheet('Quem é você',`<h3>Quem é você na lista?</h3><p>Assim suas confirmações e estatísticas ficam no seu nome.</p>
-  ${S.players.length?`<ul class="list ci">${[...S.players].sort(byName).map(p=>`<li><button class="mk ${p.id===cur?'vai':''}" data-act="pickpid:${p.id}" ${taken.has(p.id)?'disabled':''}><span>${esc(p.n)}</span><em>${p.id===cur?'Sou eu':taken.has(p.id)?'Já tem dono':''}</em></button></li>`).join('')}</ul>`:''}
-  <p class="explain" style="margin-top:12px">Não achou seu nome? Entre na lista agora:</p>
-  <button class="btn lime" style="width:100%;margin-top:8px" data-act="addme">Entrar como ${esc(C.user.nome.slice(0,24))}</button>
+  const C=QF(),cur=C.myPid(),free=freePlayers(),eu=esc(C.user.nome.slice(0,24));
+  openSheet('Quem é você',`<h3>${free.length?'Seu nome já está aqui?':'Entre na lista'}</h3><p>${free.length?'Se quem organiza já te cadastrou, toque no seu nome.':'Assim você confirma presença e entra no ranking.'}</p>
+  ${free.length?`<ul class="list ci">${free.map(p=>`<li><button class="mk ${p.id===cur?'vai':''}" data-act="pickpid:${p.id}"><span>${esc(p.n)}</span><em>${p.id===cur?'Sou eu':'Sou esse'}</em></button></li>`).join('')}</ul>`:''}
+  ${cur?'':`<button class="btn lime" style="width:100%;margin-top:12px" data-act="addme">${free.length?'Não, entrar como ':'Entrar como '}${eu}</button>`}
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Agora não</button>`);
 }
+const joinNote=()=>member()&&!QF().myPid()?'<div class="note"><span>Você ainda não está na lista de jogadores.</span><button class="btn sm lime" data-act="pickme">Entrar na lista</button></div>':'';
 function openMember(uid){
   const C=QF(),g=C.group,m=g.perfis[uid]||{nome:'?'},isA=g.admins.includes(uid);
   openSheet('Gerenciar',`<h3>${esc(m.nome)}</h3><p>${isA?'Organiza o grupo: pode mudar tudo.':'Joga: confirma presença e vê tudo, mas não muda nada.'}</p>
@@ -272,7 +281,7 @@ function vGalera(){
   if(member()){
     const me=QF().myPid(),here=p=>S.present.includes(p.id);
     const li=p=>`<li><span>${esc(p.n)}${p.id===me?' (você)':''} ${here(p)?where(p.id):''}</span>${here(p)?'<small>chegou</small>':''}</li>`;
-    return `${S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}${vGrupo()}
+    return `${S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}${joinNote()}${vGrupo()}
     <h2>Jogadores <small>${S.players.length}</small></h2>
     <ul class="list simple">${[...pres,...abs].map(li).join('')||'<li class="empty">Quem organiza ainda não cadastrou ninguém.</li>'}</ul>`;
   }
@@ -532,7 +541,7 @@ function gcal(e){
 }
 function inviteTxt(e){return`Bora pro ${e.n}! ${whenTxt(e)}, ${e.loc}${e.addr?' ('+e.addr+')':''}. ${e.vagas-e.conf.length>0?'Faltam '+(e.vagas-e.conf.length)+' vagas':'Lotado, entra na lista de espera'}. ${e.pay==='free'?'Sem custo.':payTxt(e)+'.'} ${deadlineTxt(e)}. Responde aqui se vai!`}
 function meRow(e){
-  const pid=QF().myPid();if(!pid)return`<button class="btn" data-act="pickme">Diga quem você é pra confirmar</button>`;
+  const pid=QF().myPid();if(!pid)return`<button class="btn" data-act="pickme">Entrar na lista pra confirmar</button>`;
   const st=markState(e,pid);
   return`<div class="evb"><button class="btn ${st==='vai'||st==='espera'?'lime':''}" data-act="me:${e.id}:vai">${st==='vai'?'Vou ✓':st==='espera'?'Na espera':'Vou'}</button><button class="btn ${st==='nao'?'dark':''}" data-act="me:${e.id}:nao">${st==='nao'?'Não vou ✓':'Não vou'}</button></div>`;
 }
@@ -563,7 +572,7 @@ function vAgenda(){
   }
   const t0=new Date();t0.setHours(0,0,0,0);
   const all=[...S.evs].sort((a,b)=>nextDate(a)-nextDate(b)),evs=all.filter(e=>e.rep||nextDate(e)>=t0),past=all.filter(e=>!e.rep&&nextDate(e)<t0).reverse();
-  return`${installNote()}${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
+  return`${joinNote()}${installNote()}${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   <h2 style="margin-top:0">Próximos jogos <small><button class="btn sm dark adm" data-act="evnew">+ Novo jogo</button></small></h2>
   <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Galera, depois crie o primeiro jogo aqui.'+(cloud?'':' Quer ver como fica? Galera › Carregar exemplo.')+'</span></div>')}</div>
   ${past.length?`<h2>Já rolaram <small>${past.length}</small></h2><div class="list past" style="display:grid;gap:10px">${past.map(e=>ecard(e,false)).join('')}</div>`:''}
@@ -627,7 +636,7 @@ document.addEventListener('click',ev=>{
     case'pickme':openPickMe();return;
     case'pickpid':closeSheet();QF().pickPid(+x).then(()=>{S.toast=`Pronto: você é ${P(+x).n} na lista.`;render()});return;
     case'addme':{closeSheet();const C=QF();
-      if(!C.isAdmin()){C.addMe().then(()=>{S.toast='Pronto, você entrou na lista.';render()}).catch(e=>{console.error(e);S.toast='Não deu pra te adicionar. Peça pra quem organiza te colocar na Galera.';render()});return}
+      if(!C.isAdmin()){joinList();return}
       const nid=S.nid++;S.players.push({id:nid,n:C.user.nome.slice(0,24),l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0});save();C.pickPid(nid);S.toast='Você entrou na lista de jogadores.';break}
     case'memb':openMember(x);return;
     case'admin':closeSheet();QF().setAdmin(x,y==='1');return;

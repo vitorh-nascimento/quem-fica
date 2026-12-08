@@ -43,7 +43,7 @@ Celular (Safari / Chrome)
 | `app.js` | Estado, regras, telas e eventos. Detalhes abaixo. |
 | `cloud.js` | Módulo que liga o Firebase: login, grupo, convite, membros e sincronização. Expõe `window.QF_CLOUD` e avisa o `app.js` pelo evento `qfcloud`. |
 | `firebase-config.js` | Configuração pública do projeto Firebase. `null` = modo sem conta. Ver [FIREBASE.md](FIREBASE.md). |
-| `sw.js` | Service worker: guarda os arquivos e responde do cache, atualizando em segundo plano. |
+| `sw.js` | Service worker: busca a versão nova na rede e usa o cache quando não há internet. |
 | `manifest.webmanifest` | Nome, ícones e cores pra instalar como app. |
 | `icons/` | Ícone em SVG e PNGs (192, 512, maskable, apple-touch-icon). |
 | `fonts/` | Barlow e Barlow Condensed locais (sem Google Fonts: offline e sem rastreio). |
@@ -112,8 +112,8 @@ As regras estão em `firestore.rules`. O app esconde os botões, mas quem garant
 
 ## Offline e atualização
 
-`sw.js` guarda os arquivos do app no primeiro acesso. Depois, cada pedido é respondido do cache na hora e o arquivo é baixado de novo em segundo plano.
-Uma versão nova aparece na **segunda** abertura depois do deploy. Mudou a lista de arquivos? Suba `VERSION`, e o cache antigo é apagado.
+`sw.js` guarda os arquivos do app no primeiro acesso. Com internet, eles vêm sempre da rede, então a versão nova aparece logo na abertura;
+sem internet, ou se a rede demorar mais de 3 s, vêm do cache. Fontes e ícones saem sempre do cache. Mudou a lista de arquivos? Suba `VERSION`, e o cache antigo é apagado.
 
 ## Testar
 
