@@ -38,12 +38,12 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math
 let S,pending=null,lastSide=null;
 
 function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],pairs:[],mix:false,house:{},tab:'agenda',toast:'',nid:1,eid:1});return s}
-/* a resenha real de Matão: primeiro uso e "Carregar exemplo" */
-function matao(){
+/* exemplo inventado, só pra quem tocar em "Carregar exemplo"; o primeiro uso começa vazio */
+function exemplo(){
   const s=emptyState();delete s.pres;
-  s.players=['Vitor Nascimento','Le','Rafael Moretti','Pedro Pedro','Jess Lunardi','Vinicius Chanes'].map((n,i)=>({id:i+1,n,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0}));
+  s.players=['Ana','Bruno','Carla','Diego','Elisa','Felipe'].map((n,i)=>({id:i+1,n,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0}));
   s.nid=7;s.per=3;s.sp='volei';
-  s.evs=[{id:'e1',n:'Vôlei na areia',sp:'volei',rep:false,dow:1,date:'2026-12-07',t:'18:20',f:'20:00',loc:'Ginásio de Matão · quadra de areia',addr:'Matão - SP',vagas:12,pay:'free',val:0,mval:0,prazo:2,min:6,paid:{},conf:[1,2,3,4,5,6],no:[],wait:[]}];
+  s.evs=[{id:'e1',n:'Vôlei na areia',sp:'volei',rep:false,dow:new Date().getDay(),date:today(),t:'18:20',f:'20:00',loc:'Quadra de areia',addr:'',vagas:12,pay:'free',val:0,mval:0,prazo:2,min:6,paid:{},conf:[1,2,3,4,5,6],no:[],wait:[]}];
   return s;
 }
 function sample(){
@@ -67,16 +67,35 @@ function sample(){
 function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return null}
 const EMU=['localhost','127.0.0.1'].includes(location.hostname)&&new URLSearchParams(location.search).has('emu');
 const HAS_CLOUD=!!(window.QF_FIREBASE||EMU);
-const cloud=HAS_CLOUD&&(localStorage.getItem('quemfica.mode')!=='local'||new URLSearchParams(location.search).has('c'));
+/* O app abre sempre na Agenda, com os dados do aparelho. Conta e grupo são opcionais:
+   inGroup  = o estado S é o do grupo (nuvem)
+   wantAccount = a pessoa pediu pra entrar ou criar grupo
+   invited  = abriu um link de convite */
+let inGroup=false,wantAccount=sessionStorage.getItem('quemfica.conta')==='1',invited=new URLSearchParams(location.search).has('c');
+function askAccount(on){wantAccount=on;try{on?sessionStorage.setItem('quemfica.conta','1'):sessionStorage.removeItem('quemfica.conta')}catch(e){}}
+const hadGroup=()=>localStorage.getItem('quemfica.grupo')==='1';
 const LOCAL_KEYS=['tab','evOpen','noInstall','sf','stat','sp','evForm'];
 const QF=()=>window.QF_CLOUD;
-const ready=()=>cloud&&QF()&&QF().status==='ready';
-const admin=()=>!cloud||(ready()&&QF().isAdmin());
+const ready=()=>inGroup&&QF().status==='ready';
+const admin=()=>!inGroup||(ready()&&QF().isAdmin());
 const member=()=>ready()&&!QF().isAdmin();
 function save(){
-  if(!cloud){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
+  if(!inGroup){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
   const ui={};LOCAL_KEYS.forEach(k=>ui[k]=S[k]);try{localStorage.setItem('quemfica.ui',JSON.stringify(ui))}catch(e){}
   if(ready())QF().push(S);
+}
+function gated(){
+  if(!HAS_CLOUD)return false;
+  const st=QF()?QF().status:'loading';
+  if(inGroup)return st!=='ready';
+  if(st==='ready')return false;
+  if(wantAccount||invited)return true;
+  return hadGroup()&&(st==='loading'||st==='error');
+}
+/* volta pros dados do aparelho */
+function useDevice(){
+  inGroup=false;localStorage.removeItem('quemfica.grupo');
+  S=load()||emptyState();S.tab='agenda';S.evOpen=null;migrate();
 }
 /* o que veio da nuvem vira o estado do app; campos de tela continuam os deste aparelho */
 function applyCloud(){
@@ -92,8 +111,13 @@ function applyCloud(){
 let sheetRefresh=null,askedPick=false,viewDirty=false;
 window.addEventListener('qfcloud',ev=>{
   const C=QF(),t=ev.detail.type;
-  if(t==='data')applyCloud();
-  if(C.error&&C.status==='ready'){S.toast=C.error;C.error=''}
+  const out=C.status==='signedOut'||C.status==='noGroup';
+  if(t==='data'){inGroup=true;invited=false;askAccount(false);localStorage.setItem('quemfica.grupo','1');applyCloud()}
+  else if(out){
+    if(inGroup)useDevice();else localStorage.removeItem('quemfica.grupo');
+    if(C.status==='noGroup')invited=false;
+  }
+  if(C.error&&(ready()||!gated())){S.toast=C.error;C.error=''}
   const f=document.activeElement;
   if(t==='data'&&f&&$('view').contains(f)&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))viewDirty=true;else render();
   if(t==='data'&&sheetRefresh)sheetRefresh();
@@ -228,17 +252,17 @@ function vGate(){
   const hero=t=>`<div class="hero"><img src="/icons/icon.svg" alt="" width="76" height="76"><h1>Quem fica<i>.</i></h1>${t?`<p>${t}</p>`:''}</div>`;
   const err=C&&C.error?`<div class="note"><span>${esc(C.error)}</span></div>`:'';
   if(!C||st==='loading')return hero('Carregando…');
-  if(st==='error')return hero(esc(C.error||'Sem conexão.'))+`<div class="gate-acts"><button class="btn dark" data-act="reload">Tentar de novo</button><button class="btn" data-act="uselocal">Usar sem conta, só neste aparelho</button></div>`;
-  if(st==='signedOut')return hero(C.invite?`Você foi chamado pro grupo <b>${esc(C.invite.nome)}</b>. Entre com sua conta Google pra confirmar presença nos jogos.`:'Agenda, presença, sorteio de times e placar da resenha, com a galera toda no mesmo grupo.')+err+
-    `<div class="gate-acts"><button class="btn gbtn" data-act="signin">${GICON}Entrar com Google</button>${C.invite?'':'<button class="btn" data-act="uselocal">Usar sem conta, só neste aparelho</button>'}</div><p class="explain c">O app usa só seu nome, e-mail e foto da conta Google.</p>`;
+  if(st==='error')return hero(esc(C.error||'Sem conexão.'))+`<div class="gate-acts"><button class="btn dark" data-act="reload">Tentar de novo</button><button class="btn" data-act="uselocal">Voltar pra Agenda</button></div>`;
+  if(st==='signedOut')return hero(!C.invite&&invited?'Esse link de convite não vale mais. Peça um link novo pra quem organiza.':C.invite?`Você foi chamado pro grupo <b>${esc(C.invite.nome)}</b>. Entre com sua conta Google pra confirmar presença nos jogos.`:'Agenda, presença, sorteio de times e placar da resenha, com a galera toda no mesmo grupo.')+err+
+    `<div class="gate-acts"><button class="btn gbtn" data-act="signin">${GICON}Entrar com Google</button><button class="btn" data-act="uselocal">Agora não</button></div><p class="explain c">O app usa só seu nome, e-mail e foto da conta Google.</p>`;
   if(st==='invite')return hero(`Oi, ${first(C.user.nome)}! Você foi chamado pro grupo <b>${esc(C.invite.nome)}</b>.`)+err+
     `<div class="gate-acts"><button class="btn lime" data-act="join">Entrar no grupo</button><button class="btn" data-act="nojoin">Agora não</button></div>`;
   if(st==='noGroup'){const L=localCount();return hero(`Oi, ${first(C.user.nome)}! Crie o grupo da sua resenha e depois mande o link de convite pra galera.`)+err+
     `<form class="evf" id="gf"><label class="w">Nome do grupo<input id="gf-n" required maxlength="40" placeholder="Ex.: Vôlei de quinta" autocomplete="off" enterkeyhint="done"></label>
-    ${L?`<label class="ck w"><input type="checkbox" id="gf-imp" checked> Levar o que já está neste aparelho (${L.p} jogadores, ${L.e} jogos)</label>`:''}
+    ${L?`<label class="ck w"><input type="checkbox" id="gf-imp" checked> Levar o que já está neste aparelho (${L.p} jogador${L.p===1?'':'es'}, ${L.e} jogo${L.e===1?'':'s'})</label>`:''}
     <div class="acts" style="grid-template-columns:1fr"><button class="btn lime" type="submit">Criar grupo</button></div></form>
     <p class="explain c">Foi convidado? Abra o link que mandaram no WhatsApp.</p>
-    <div class="gate-acts">${(C.grupos||[]).length?`<button class="btn" data-act="grps">Voltar pra um grupo meu</button>`:''}<button class="btn" data-act="signout">Sair da conta (${esc(C.user.email)})</button></div>`}
+    <div class="gate-acts">${(C.grupos||[]).length?`<button class="btn" data-act="grps">Voltar pra um grupo meu</button>`:''}<button class="btn" data-act="uselocal">Voltar pra Agenda</button><button class="btn" data-act="signout">Sair da conta (${esc(C.user.email)})</button></div>`}
   return hero('');
 }
 function vGrupo(){
@@ -262,8 +286,8 @@ function joinList(){
 function openPickMe(){
   const C=QF(),cur=C.myPid(),free=freePlayers(),eu=esc(C.user.nome.slice(0,24));
   openSheet('Quem é você',`<h3>${free.length?'Seu nome já está aqui?':'Entre na lista'}</h3><p>${free.length?'Se quem organiza já te cadastrou, toque no seu nome.':'Assim você confirma presença e entra no ranking.'}</p>
+  ${cur?'':`<button class="btn lime" style="width:100%;margin-bottom:12px" data-act="addme">${free.length?'Não estou aqui: entrar como ':'Entrar como '}${eu}</button>`}
   ${free.length?`<ul class="list ci">${free.map(p=>`<li><button class="mk ${p.id===cur?'vai':''}" data-act="pickpid:${p.id}"><span>${esc(p.n)}</span><em>${p.id===cur?'Sou eu':'Sou esse'}</em></button></li>`).join('')}</ul>`:''}
-  ${cur?'':`<button class="btn lime" style="width:100%;margin-top:12px" data-act="addme">${free.length?'Não, entrar como ':'Entrar como '}${eu}</button>`}
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Agora não</button>`);
 }
 const joinNote=()=>member()&&!QF().myPid()?'<div class="note"><span>Você ainda não está na lista de jogadores.</span><button class="btn sm lime" data-act="pickme">Entrar na lista</button></div>':'';
@@ -273,6 +297,11 @@ function openMember(uid){
   <form class="evf" id="mf"><input type="hidden" id="mf-u" value="${esc(uid)}"><label class="w">Na lista de jogadores é<select id="mf-p"><option value="">Ninguém</option>${[...S.players].sort(byName).map(p=>`<option value="${p.id}" ${p.id===m.pid?'selected':''}>${esc(p.n)}</option>`).join('')}</select></label>
   <div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn lime" type="submit">Salvar</button></div></form>
   <div class="grid2"><button class="btn" data-act="admin:${uid}:${isA?0:1}">${isA?'Tirar de organizador':'Tornar organizador'}</button><button class="btn" data-act="kick:${uid}">Tirar do grupo</button></div>`);
+}
+function accountBox(){
+  const C=QF();
+  if(C&&C.user)return`<h2>Grupo</h2><p class="explain" style="margin-bottom:8px">Num grupo, cada um confirma presença pelo próprio celular.</p><div class="row">${(C.grupos||[]).length?'<button class="btn sm" data-act="grps">Meus grupos</button>':'<button class="btn sm dark" data-act="newgrp">Criar um grupo</button>'}<button class="btn sm" data-act="signout">Sair da conta</button></div>`;
+  return`<h2>Grupo <small>opcional</small></h2><p class="explain" style="margin-bottom:8px">Entre com o Google pra criar um grupo e a galera confirmar presença pelo próprio celular.</p><button class="btn gbtn" style="width:100%" data-act="gocloud">${GICON}Entrar com Google</button>`;
 }
 function vGalera(){
   const pres=S.present.map(P),abs=S.players.filter(p=>!S.present.includes(p.id)).sort(byName);
@@ -292,8 +321,8 @@ function vGalera(){
   <h2>Não vieram</h2>
   <ul class="list who">${abs.map(row).join('')||`<li class="empty">${S.players.length?'Todo mundo veio.':'—'}</li>`}</ul>
   <button class="btn adm" style="width:100%;margin-top:16px" data-act="newday">Começar um novo dia</button>
-  ${cloud?(admin()?`<h2>Backup</h2><p class="explain" style="margin-bottom:8px">Os dados ficam na nuvem do grupo. Se quiser, guarde uma cópia em arquivo.</p><div class="row"><button class="btn sm" data-act="backup">Salvar backup</button></div>`:''):`
-  ${HAS_CLOUD?`<h2>Conta</h2><p class="explain" style="margin-bottom:8px">Entre com o Google pra criar um grupo e a galera confirmar presença pelo próprio celular.</p><button class="btn gbtn" style="width:100%" data-act="gocloud">${GICON}Entrar com Google</button>`:''}
+  ${inGroup?(admin()?`<h2>Backup</h2><p class="explain" style="margin-bottom:8px">Os dados ficam na nuvem do grupo. Se quiser, guarde uma cópia em arquivo.</p><div class="row"><button class="btn sm" data-act="backup">Salvar backup</button></div>`:''):`
+  ${HAS_CLOUD?accountBox():''}
   <h2>Dados do app <small>só neste aparelho</small></h2>
   <p class="explain" style="margin-bottom:8px">Nada vai pra internet. Pra trocar de celular ou não perder nada, salve um backup de vez em quando.</p>
   <div class="row"><button class="btn sm" data-act="backup">Salvar backup</button><button class="btn sm" data-act="restore">Restaurar backup</button></div>
@@ -326,14 +355,14 @@ function vStats(){
   const top=k=>{const r=[...rows].sort((x,y)=>y[k]-x[k])[0];return r&&r[k]?r:null};
   const lead=[...rows].sort((x,y)=>y[S.stat]-x[S.stat]).filter(r=>r[S.stat]>0).slice(0,6),mx=lead[0]?lead[0][S.stat]:1;
   const mostW=[...rows].sort((x,y)=>y.v-x.v)[0];
-  return `<div class="row" style="justify-content:space-between"><span class="seg"><button class="${S.sf==='hoje'?'on':''}" data-act="sf:hoje">Hoje</button><button class="${S.sf==='geral'?'on':''}" data-act="sf:geral">Geral</button></span><span class="explain">${hs.length} partidas de ${sp().n.toLowerCase()}</span></div>
+  return `<div class="row" style="justify-content:space-between"><span class="seg"><button class="${S.sf==='hoje'?'on':''}" data-act="sf:hoje">Hoje</button><button class="${S.sf==='geral'?'on':''}" data-act="sf:geral">Geral</button></span><span class="explain">${hs.length} partida${hs.length===1?'':'s'} de ${sp().n.toLowerCase()}</span></div>
   <h2>Destaques</h2>
   <div class="hl">${sp().hl.slice(0,2).map(k=>{const r=top(k);return`<div><small>${statN(k)}</small><b>${r?r[k]:0}</b><span>${r?esc(r.n):'—'}</span></div>`}).join('')}<div><small>Vitórias</small><b>${mostW&&mostW.v?mostW.v:0}</b><span>${mostW&&mostW.v?esc(mostW.n):'—'}</span></div></div>
   <h2>Ranking</h2>
   <div class="chips">${sp().stats.map(([k,n])=>`<button class="chip ${S.stat===k?'on':''}" data-act="stat:${k}">${n}</button>`).join('')}</div>
   <ul class="list bars" style="margin-top:8px">${lead.map((r,i)=>`<li><b style="text-align:left;color:var(--mute)">${i+1}</b><div class="bar"><i style="width:${(r[S.stat]/mx*100).toFixed(0)}%"></i><span>${esc(r.n)}</span></div><b>${r[S.stat]}</b></li>`).join('')||'<li class="empty">Ninguém registrou isso ainda.</li>'}</ul>
   <h2>Tabela <small>J = jogos · V = vitórias</small></h2>
-  <div class="scroll"><table><thead><tr><th>Jogador</th><th>J</th><th>V</th>${sp().stats.map(([k,n])=>`<th title="${n}">${SHORT[k]||n}</th>`).join('')}</tr></thead><tbody>${rows.sort((x,y)=>y[keys[0]]-x[keys[0]]).map(r=>`<tr><td>${esc(r.n)}</td><td>${r.j}</td><td>${r.v}</td>${keys.map(k=>`<td>${r[k]}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${keys.length+3}" class="empty">Sem dados ainda.</td></tr>`}</tbody></table></div>`;
+  <div class="scroll" tabindex="0" role="region" aria-label="Tabela do ranking"><table><thead><tr><th>Jogador</th><th>J</th><th>V</th>${sp().stats.map(([k,n])=>`<th title="${n}">${SHORT[k]||n}</th>`).join('')}</tr></thead><tbody>${rows.sort((x,y)=>y[keys[0]]-x[keys[0]]).map(r=>`<tr><td>${esc(r.n)}</td><td>${r.j}</td><td>${r.v}</td>${keys.map(k=>`<td>${r[k]}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${keys.length+3}" class="empty">Sem dados ainda.</td></tr>`}</tbody></table></div>`;
 }
 
 function vRegras(){
@@ -388,13 +417,13 @@ function openRules(){
 const sheet=$('sheet');
 function openWho(side){
   const t=side==='a'?S.A:S.B;
-  sheet.innerHTML=`<div role="dialog" aria-label="Quem fez o ponto"><h3>Quem fez? <span class="tag ${side}">${SIDE[side]}</span></h3><p>O ponto já contou. Quem fez? Isso entra no ranking.</p><div class="grid2">${t.map(id=>`<button class="btn" data-act="who:${id}">${nm(id)}</button>`).join('')}<button class="btn dark" data-act="close">Não sei / erro do outro time</button></div></div>`;
+  sheet.innerHTML=`<div role="dialog" aria-label="Quem fez o ponto"><h3>Quem fez? <span class="tag ${side}">${SIDE[side]}</span></h3><p>O ponto já contou. Toque em quem fez: entra no ranking.</p><div class="grid2">${t.map(id=>`<button class="btn" data-act="who:${id}">${nm(id)}</button>`).join('')}<button class="btn dark" data-act="close">Não sei / erro do outro time</button></div></div>`;
   sheet.classList.add('on');
 }
 function openPl(id){
   const p=P(id),s=sideOf(id),k0=scoreK();
   const btns=sp().stats.map(([k,n])=>k===k0&&sp().btn.length>1?sp().btn.map(v=>`<button class="btn" data-act="st:${id}:${k}:${v}">${n} +${v}</button>`).join(''):`<button class="btn" data-act="st:${id}:${k}:1">+1 ${n}</button>`).join('');
-  sheet.innerHTML=`<div role="dialog" aria-label="Lançar estatística"><h3>${esc(p.n)} ${s?`<span class="tag ${s}">${SIDE[s]}</span>`:''}</h3><p>${esc(p.p||'')} · ${stars(p.l)}${s?' · ponto aqui também conta no placar':''}</p><div class="grid2">${btns}<button class="btn dark" data-act="close">Fechar</button></div></div>`;
+  sheet.innerHTML=`<div role="dialog" aria-label="Lançar estatística"><h3>${esc(p.n)} ${s?`<span class="tag ${s}">${SIDE[s]}</span>`:''}</h3><p>${p.p?esc(p.p)+' · ':''}${stars(p.l)}${s?' · ponto aqui também conta no placar':''}</p><div class="grid2">${btns}<button class="btn dark" data-act="close">Fechar</button></div></div>`;
   sheet.classList.add('on');
 }
 function closeSheet(){sheet.classList.remove('on');sheet.innerHTML='';pending=null;sheetRefresh=null}
@@ -452,7 +481,7 @@ function openConfirm(title,txt,act,label){
 }
 function openPlayer(id){
   const p=id?P(id):{n:'',l:3,p:''};
-  openSheet(id?'Editar jogador':'Novo jogador',`<h3>${id?'Editar jogador':'Novo jogador'}</h3><p>${id?'Nível e posição ajudam o sorteio a equilibrar os times.':'Entra no grupo e já fica presente hoje, no fim da fila.'}</p>
+  openSheet(id?'Editar jogador':'Novo jogador',`<h3>${id?'Editar jogador':'Novo jogador'}</h3><p>${id?'Nível e posição ajudam o sorteio a equilibrar os times.':'Entra na lista e já fica presente hoje, no fim da fila.'}</p>
   <form class="evf" id="pf"><input type="hidden" id="pf-id" value="${id||''}">
     <label class="w">Nome ou apelido<input id="pf-n" required maxlength="24" value="${esc(p.n)}" autocomplete="off"></label>
     <label>Nível<select id="pf-l">${[1,2,3,4,5].map(n=>`<option value="${n}" ${n===p.l?'selected':''}>${stars(n)}</option>`).join('')}</select></label>
@@ -574,9 +603,9 @@ function vAgenda(){
   const all=[...S.evs].sort((a,b)=>nextDate(a)-nextDate(b)),evs=all.filter(e=>e.rep||nextDate(e)>=t0),past=all.filter(e=>!e.rep&&nextDate(e)<t0).reverse();
   return`${joinNote()}${installNote()}${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   <h2 style="margin-top:0">Próximos jogos <small><button class="btn sm dark adm" data-act="evnew">+ Novo jogo</button></small></h2>
-  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Galera, depois crie o primeiro jogo aqui.'+(cloud?'':' Quer ver como fica? Galera › Carregar exemplo.')+'</span></div>')}</div>
+  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Galera, depois crie o primeiro jogo aqui.'+(inGroup?'':' Quer ver como fica? Galera › Carregar exemplo.')+'</span></div>')}</div>
   ${past.length?`<h2>Já rolaram <small>${past.length}</small></h2><div class="list past" style="display:grid;gap:10px">${past.map(e=>ecard(e,false)).join('')}</div>`:''}
-  <p class="explain" style="margin-top:12px">${member()&&!evs.length?'':!cloud?'Sem conta, você marca quem vai. Entrando com o Google (Galera › Conta), cada um confirma pelo próprio celular.':member()?'Toque em Vou ou Não vou. Quem organiza vê na hora.':'Quem entrou pelo link confirma sozinho. Você também pode marcar por qualquer um.'}</p>`;
+  <p class="explain" style="margin-top:12px">${member()&&!evs.length?'':!inGroup?'Aqui você marca quem vai. Criando um grupo (aba Galera), cada um confirma pelo próprio celular.':member()?'Toque em Vou ou Não vou. Quem organiza vê na hora.':'Quem entrou pelo link confirma sozinho. Você também pode marcar por qualquer um.'}</p>`;
 }
 let ciOff=[];
 let installEv=null;
@@ -600,7 +629,7 @@ function startEv(e,came){
 }
 
 function render(){
-  const gate=cloud&&!ready();
+  const gate=gated();
   $('app').classList.toggle('gate',gate);document.body.classList.toggle('member',member());
   if(gate){$('view').innerHTML=vGate();$('sports').innerHTML='';return}
   S.evs.forEach(derive);
@@ -616,18 +645,22 @@ document.addEventListener('click',ev=>{
   if(!el){if(ev.target===sheet)closeSheet();return}
   const [a,x,y,z]=el.dataset.act.split(':');
   const N=S.per;
-  if(member()&&!'tab evo evback close toast sport sf stat evinv evcopy rshare rcopy install noinstall me pickme pickpid addme signin signout uselocal gocloud join nojoin grps grp newgrp leave reload copylink'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
+  if(member()&&!'tab evo evback close toast sport sf stat evinv evcopy rshare rcopy install noinstall me pickme pickpid addme signin signout uselocal gocloud join nojoin grps grp newgrp leave leaveok reload copylink'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
   switch(a){
     case'signin':QF().signIn();return;
     case'signout':QF().signOut();return;
-    case'uselocal':localStorage.setItem('quemfica.mode','local');location.replace(location.pathname+(EMU?'?emu':''));return;
-    case'gocloud':localStorage.removeItem('quemfica.mode');location.replace(location.pathname+(EMU?'?emu':''));return;
+    case'uselocal':{ // sair da tela de conta/grupo e ficar na Agenda
+      askAccount(false);invited=false;history.replaceState(history.state,'',location.pathname+(EMU?'?emu':''));
+      const C=QF();if(C&&C.status==='noGroup'&&C.grupos&&C.grupos.length){C.switchGroup(C.grupos[0]);return}
+      if(inGroup||!C||C.status!=='signedOut')useDevice();
+      S.tab='agenda';closeSheet();render();return}
+    case'gocloud':askAccount(true);render();return;
     case'reload':location.reload();return;
     case'join':el.disabled=true;QF().join();return;
     case'nojoin':QF().declineInvite();return;
     case'grps':{const C=QF(),gs=C.grupos||[];openSheet('Meus grupos',`<h3>Meus grupos</h3><ul class="list ci">${gs.map(g=>`<li><button class="mk ${g===C.gid?'vai':''}" data-act="grp:${g}"><span>${esc((C.nomes||{})[g]||'Grupo')}</span><em>${g===C.gid?'Aberto':''}</em></button></li>`).join('')}</ul><button class="btn dark" style="width:100%;margin-top:12px" data-act="newgrp">Criar outro grupo</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Fechar</button>`);return}
     case'grp':closeSheet();if(x!==QF().gid){askedPick=false;QF().switchGroup(x)}return;
-    case'newgrp':closeSheet();QF().newGroupScreen();return;
+    case'newgrp':closeSheet();askAccount(true);QF().newGroupScreen();render();return;
     case'leave':openConfirm('Sair do grupo?','Você deixa de ver os jogos desse grupo. Pra voltar, precisa de um convite novo.','leaveok','Sair');return;
     case'leaveok':closeSheet();QF().leave();return;
     case'copylink':try{navigator.clipboard.writeText(QF().inviteUrl()).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return;
@@ -646,7 +679,7 @@ document.addEventListener('click',ev=>{
       if(y==='vai'){if(cur==='vai'||cur==='espera')break;setPres(e,pid,'vai')}
       else{if(cur==='nao')break;const late=cur==='vai'&&pastDeadline(e);if(late)S.toast='Você desistiu depois do prazo: conta como falta.';setPres(e,pid,'nao',late)}
       break}
-    case'tab':closeSheet();S.tab=x;if(x==='agenda')S.evOpen=null;$('view').scrollTop=0;break;
+    case'tab':closeSheet();if(x!==S.tab)S.toast='';S.tab=x;if(x==='agenda')S.evOpen=null;$('view').scrollTop=0;break;
     case'evo':S.evOpen=x;$('view').scrollTop=0;break;
     case'evback':S.evOpen=null;break;
     case'evnew':openEvForm();return;
@@ -699,8 +732,8 @@ document.addEventListener('click',ev=>{
     case'sf':S.sf=x;break;
     case'stat':S.stat=x;break;
     case'newday':openConfirm('Começar um novo dia?','A presença, os times e a fila de hoje são zerados. Jogadores, histórico e ranking continuam.','newdayok','Começar');return;
-    case'demo':openConfirm('Carregar dados de exemplo?','Troca o que está no app pela resenha de Matão: 6 jogadores e o vôlei na areia de 07/12, das 18h20 às 20h.','demook','Carregar');return;
-    case'demook':closeSheet();S=matao();migrate();break;
+    case'demo':openConfirm('Carregar dados de exemplo?','Troca o que está no app por um exemplo inventado: 6 jogadores e um vôlei na areia hoje, das 18h20 às 20h.','demook','Carregar');return;
+    case'demook':closeSheet();S=exemplo();migrate();break;
     case'wipe':openConfirm('Apagar tudo?','Jogadores, jogos, partidas e estatísticas somem deste aparelho. Não dá pra desfazer.','wipeok','Apagar tudo');return;
     case'wipeok':closeSheet();S=emptyState();migrate();break;
     case'mark':{const e=evById(x);if(e)openMark(e);return}
@@ -732,7 +765,7 @@ document.addEventListener('submit',ev=>{
   const id=+$('pf-id').value,l=+$('pf-l').value,pos=$('pf-p').value.trim(),ex={g:$('pf-g').value,mensal:$('pf-m').checked,fx:$('pf-fx').checked};
   closeSheet();
   if(id){Object.assign(P(id),{n,l,p:pos},ex);save();render()}
-  else{const nid=S.nid++;S.players.push({id:nid,n,l,p:pos,mok:true,furos:0,...ex});S.toast=`${esc(n)} entrou no grupo e está presente hoje.`;togglePres(nid)}
+  else{const nid=S.nid++;S.players.push({id:nid,n,l,p:pos,mok:true,furos:0,...ex});S.toast=`${esc(n)} entrou na lista e está presente hoje.`;togglePres(nid)}
 });
 document.addEventListener('input',ev=>{
   if(ev.target.id==='ef-date'){const d=ev.target.value.replace(/\D/g,'').slice(0,8);ev.target.value=d.length>4?d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4):d.length>2?d.slice(0,2)+'/'+d.slice(2):d}
@@ -743,8 +776,7 @@ setInterval(()=>{const c=$('clk');if(c&&S.clk.run){c.textContent=fmt(clockLeft()
 
 
 function start(){
-  if(cloud){S=emptyState();try{Object.assign(S,JSON.parse(localStorage.getItem('quemfica.ui')||'{}'))}catch(e){}}
-  else S=load()||matao();
+  S=load()||emptyState();S.tab='agenda';S.evOpen=null;
   migrate();
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});

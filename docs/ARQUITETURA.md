@@ -5,6 +5,8 @@
 O Quem Fica é um **PWA estático**: HTML, CSS e JavaScript puros, sem framework e sem etapa de build.
 A Vercel só serve os arquivos da pasta `web/`. Toda a lógica roda no navegador.
 
+O app abre sempre na Agenda. A conta é opcional e a tela de entrada só aparece pra quem abre um convite ou pede pra entrar. No primeiro uso o app começa vazio; "Carregar exemplo" (aba Galera) usa só nomes inventados.
+
 Há dois modos:
 
 - **Sem conta:** o estado fica só no aparelho (como na v0.3).

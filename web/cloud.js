@@ -10,9 +10,8 @@ const HOME = EMU ? '/?emu' : '/';
 const LOCAL = ['tab', 'evOpen', 'toast', 'noInstall', 'sf', 'stat', 'sp', 'evForm'];
 const clean = o => JSON.parse(JSON.stringify(o));
 
-const OFF = localStorage.getItem('quemfica.mode') === 'local' && !new URLSearchParams(location.search).has('c');
 const C = window.QF_CLOUD = {
-  on: !!CFG && !OFF, status: CFG && !OFF ? 'loading' : 'off', user: null, gid: null, group: null, invite: null, error: '',
+  on: !!CFG, status: CFG ? 'loading' : 'off', user: null, gid: null, group: null, invite: null, error: '',
   isAdmin: () => !!(C.user && C.group && C.group.admins.includes(C.user.uid)),
   isOwner: () => !!(C.user && C.group && C.group.dono === C.user.uid),
   myPid: () => (C.user && C.group && C.group.perfis[C.user.uid] && C.group.perfis[C.user.uid].pid) || null,
@@ -21,7 +20,7 @@ const C = window.QF_CLOUD = {
 const emit = (type, detail) => window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type, ...detail } }));
 const setStatus = (s, extra) => { Object.assign(C, { status: s }, extra || {}); emit('status'); };
 
-if (CFG && !OFF) boot().catch(e => { console.error(e); setStatus('error', { error: 'Não deu pra conectar. Confira a internet e tente de novo.' }); });
+if (CFG) boot().catch(e => { console.error(e); setStatus('error', { error: 'Não deu pra conectar. Confira a internet e tente de novo.' }); });
 
 async function boot() {
   const [{ initializeApp }, A, F] = await Promise.all([
@@ -138,9 +137,16 @@ async function boot() {
   };
   C.leave = async () => {
     const uid = C.user.uid, gid = C.gid;
-    await updateDoc(doc(db, 'grupos', gid), { membros: arrayRemove(uid), [`perfis.${uid}`]: deleteField() });
-    await setDoc(doc(db, 'usuarios', uid), { grupos: arrayRemove(gid), atual: deleteField() }, { merge: true });
+    stop(); // para de escutar antes de sair, senão a perda de acesso vira aviso de erro
+    try {
+      await updateDoc(doc(db, 'grupos', gid), { membros: arrayRemove(uid), [`perfis.${uid}`]: deleteField() });
+      await setDoc(doc(db, 'usuarios', uid), { grupos: arrayRemove(gid), atual: deleteField() }, { merge: true });
+    } catch (e) {
+      console.error(e); C.error = 'Não deu pra sair do grupo. Confira a internet e tente de novo.';
+      return open(gid);
+    }
     C.grupos = C.grupos.filter(g => g !== gid);
+    if (C.grupos.length) return open(C.grupos[0]);
     C.newGroupScreen();
   };
 
