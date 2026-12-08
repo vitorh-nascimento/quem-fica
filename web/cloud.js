@@ -123,6 +123,7 @@ async function boot() {
       });
     });
   };
+  C.setNick = apelido => updateDoc(doc(db, 'grupos', C.gid), { [`perfis.${C.user.uid}.apelido`]: apelido || deleteField() });
   C.pickPid = pid => updateDoc(doc(db, 'grupos', C.gid), { [`perfis.${C.user.uid}.pid`]: pid });
   /* só organizador */
   C.linkPid = (uid, pid) => updateDoc(doc(db, 'grupos', C.gid), { [`perfis.${uid}.pid`]: pid });
@@ -186,6 +187,8 @@ async function boot() {
   function split(S) {
     const core = {};
     for (const k in S) if (!LOCAL.includes(k) && !['ev', 'h', 'pres'].includes(k)) core[k] = S[k];
+    // o apelido é só de exibição: o cadastro continua com o nome original
+    if (core.players) core.players = core.players.map(({ n0, ...p }) => n0 === undefined ? p : { ...p, n: n0 });
     core.evs = (S.evs || []).map(({ conf, wait, no, ...e }) => e);
     const dias = {};
     for (const e of S.ev || []) (dias[e.d] = dias[e.d] || { ev: [], h: [] }).ev.push(e);
