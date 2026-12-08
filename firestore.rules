@@ -1,0 +1,83 @@
+rules_version = '2';
+
+// Quem Fica: quem pode ler e escrever o quê.
+// - usuarios/{uid}: só o próprio usuário.
+// - convites/{token}: qualquer um com o token lê o nome do grupo (o token é o segredo); só organizador cria.
+// - grupos/{gid}: membros leem; organizadores (admins) escrevem; dono não pode ser tirado.
+//   Membro comum só mexe no próprio perfil. Quem tem o convite entra se mandar o token certo.
+// - grupos/{gid}/dias: lances e partidas, só organizador escreve.
+// - grupos/{gid}/presencas/{ocorrência}: organizador escreve de todos; membro só a resposta do próprio jogador.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function grupo(gid) { return get(/databases/$(database)/documents/grupos/$(gid)).data; }
+    function isMember(gid) { return signed() && request.auth.uid in grupo(gid).membros; }
+    function isAdmin(gid) { return signed() && request.auth.uid in grupo(gid).admins; }
+    function myPid(gid) {
+      let p = grupo(gid).perfis;
+      return request.auth.uid in p && p[request.auth.uid].pid != null ? string(p[request.auth.uid].pid) : '__nenhum__';
+    }
+
+    match /usuarios/{uid} {
+      allow read, write: if signed() && request.auth.uid == uid;
+    }
+
+    match /convites/{token} {
+      allow get: if true; // só nome e id do grupo; o token é o segredo
+      allow list: if false;
+      allow create, update: if isAdmin(request.resource.data.gid);
+      allow delete: if isAdmin(resource.data.gid);
+    }
+
+    match /grupos/{gid} {
+      allow get: if signed() && request.auth.uid in resource.data.membros;
+      allow list: if false;
+
+      allow create: if signed()
+        && request.resource.data.dono == request.auth.uid
+        && request.resource.data.admins == [request.auth.uid]
+        && request.resource.data.membros == [request.auth.uid];
+
+      allow update: if signed() && (
+        // organizador: tudo, menos tirar o dono
+        (request.auth.uid in resource.data.admins
+          && request.resource.data.dono == resource.data.dono
+          && resource.data.dono in request.resource.data.admins
+          && resource.data.dono in request.resource.data.membros)
+        // membro: só o próprio perfil, sem se promover
+        || (request.auth.uid in resource.data.membros
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['perfis'])
+          && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
+        // membro saindo do grupo
+        || (request.auth.uid in resource.data.membros && request.auth.uid != resource.data.dono
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'perfis'])
+          && request.resource.data.membros == resource.data.membros.removeAll([request.auth.uid])
+          && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
+        // entrando com o convite
+        || (!(request.auth.uid in resource.data.membros)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'perfis', 'ultimoConvite'])
+          && request.resource.data.ultimoConvite == resource.data.convite
+          && request.resource.data.membros == resource.data.membros.concat([request.auth.uid])
+          && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
+      );
+
+      allow delete: if signed() && request.auth.uid == resource.data.dono;
+
+      match /dias/{dia} {
+        allow read: if isMember(gid);
+        allow write: if isAdmin(gid);
+      }
+
+      match /presencas/{ocorrencia} {
+        allow read: if isMember(gid);
+        allow write: if isAdmin(gid);
+        allow create: if isMember(gid)
+          && request.resource.data.keys().hasOnly(['r'])
+          && request.resource.data.r.keys().hasOnly([myPid(gid)]);
+        allow update: if isMember(gid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r'])
+          && request.resource.data.r.diff(resource.data.r).affectedKeys().hasOnly([myPid(gid)]);
+      }
+    }
+  }
+}

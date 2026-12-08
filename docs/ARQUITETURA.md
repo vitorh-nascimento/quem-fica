@@ -3,16 +3,23 @@
 ## Resumo
 
 O Quem Fica é um **PWA estático**: HTML, CSS e JavaScript puros, sem framework e sem etapa de build.
-A Vercel só serve os arquivos da pasta `web/`. Toda a lógica roda no navegador e o estado fica salvo no próprio aparelho.
+A Vercel só serve os arquivos da pasta `web/`. Toda a lógica roda no navegador.
+
+Há dois modos:
+
+- **Sem conta:** o estado fica só no aparelho (como na v0.3).
+- **Grupo (com Firebase ligado):** login com Google e os dados do grupo no Firestore, ao vivo pra todo mundo.
+  O navegador conversa direto com o Firebase; não existe servidor nosso.
 
 ```
 Celular (Safari / Chrome)
  ├─ index.html + styles.css + app.js   ← interface e regras
- ├─ localStorage "quemfica.v1"         ← todos os dados
- └─ sw.js                              ← cache pra funcionar offline
-        ▲
-        │ HTTPS (só arquivos estáticos)
- Vercel (CDN) ── deploy a cada push no GitHub
+ ├─ cloud.js                           ← login e sincronização (só no modo grupo)
+ ├─ localStorage / cache do Firestore  ← dados, funcionam offline
+ └─ sw.js                              ← cache dos arquivos
+        ▲                         ▲
+        │ arquivos estáticos      │ login e dados
+ Vercel (CDN)               Firebase (Auth + Firestore)
 ```
 
 ## Decisões
@@ -20,8 +27,9 @@ Celular (Safari / Chrome)
 | Decisão | Por quê |
 | --- | --- |
 | App web (PWA) no lugar de APK | Um link funciona no iPhone e no Android. Sem App Store, sem conta de desenvolvedor, sem instalar arquivo. |
-| Sem framework nem build | O app é pequeno (~600 linhas de JS). Sem dependências não há o que quebrar nem atualizar, e qualquer servidor estático serve. Reavaliar quando entrar backend (ver roadmap). |
-| Dados só no aparelho (localStorage) | A v1 é pra o organizador usar sozinho, sem login. Não existe servidor guardando dado de ninguém. |
+| Sem framework nem build | O app é pequeno (~950 linhas de JS). Sem dependências não há o que quebrar nem atualizar, e qualquer servidor estático serve. Reavaliar quando entrar backend (ver roadmap). |
+| Modo sem conta continua existindo | Quem só quer anotar o próprio jogo não precisa de login. Também é o modo quando o Firebase não está configurado. |
+| Firebase (Auth + Firestore) | Login com Google pronto, banco com tempo real e cache offline no próprio SDK, regras de acesso no servidor e plano grátis folgado. Carregado como módulo ES do CDN do Google: continua sem build. Escolhido no lugar do Supabase porque o modo offline e o login no iPhone saem prontos. |
 | Backup em arquivo JSON | Única forma de levar os dados pra outro celular enquanto não há servidor. Também protege contra o Safari limpar o armazenamento. |
 | Vercel | Deploy automático pelo GitHub, HTTPS e CDN de graça, prévia por pull request. Como o app é estático, trocar de hospedagem (Netlify, Cloudflare Pages, GitHub Pages) é só apontar pra pasta `web/`. |
 | Capacitor/Android removido | O PWA instalado cobre o Android. O wrapper nativo está no histórico do git (commit `b0564c3`) se um dia precisar ir pra loja. |
@@ -33,6 +41,8 @@ Celular (Safari / Chrome)
 | `index.html` | Casca: cabeçalho, área da tela, barra de abas e o contêiner dos modais. Metatags de PWA e iPhone. |
 | `styles.css` | Visual. Cores claras e escuras em variáveis CSS (`--ld*`), sem `light-dark()`, pra funcionar no iOS 16. |
 | `app.js` | Estado, regras, telas e eventos. Detalhes abaixo. |
+| `cloud.js` | Módulo que liga o Firebase: login, grupo, convite, membros e sincronização. Expõe `window.QF_CLOUD` e avisa o `app.js` pelo evento `qfcloud`. |
+| `firebase-config.js` | Configuração pública do projeto Firebase. `null` = modo sem conta. Ver [FIREBASE.md](FIREBASE.md). |
 | `sw.js` | Service worker: guarda os arquivos e responde do cache, atualizando em segundo plano. |
 | `manifest.webmanifest` | Nome, ícones e cores pra instalar como app. |
 | `icons/` | Ícone em SVG e PNGs (192, 512, maskable, apple-touch-icon). |
@@ -52,14 +62,46 @@ Celular (Safari / Chrome)
 | Campo | Conteúdo |
 | --- | --- |
 | `players[]` | `{id, n (nome), l (nível 1–5), p (posição), g ('F'/'M'/''), fx (fixo), mensal, mok (mensalidade em dia), furos}` |
-| `evs[]` | Jogos da agenda: `{id, n, sp, rep (semanal), dow, date (aaaa-mm-dd), t, f (hh:mm), loc, addr, vagas, min, pay ('free'/'per'/'mensal'), val, mval, prazo (h), paid{}, conf[], wait[], no[]}` |
+| `evs[]` | Jogos da agenda: `{id, n, sp, rep (semanal), dow, date (aaaa-mm-dd), t, f (hh:mm), loc, addr, vagas, min, pay ('free'/'per'/'mensal'), val, mval, prazo (h), paid{}}` |
+| `pres{}` | Respostas de presença por ocorrência (abaixo). |
 | `present[]`, `A[]`, `B[]`, `Q[]` | Presentes do dia, time Laranja, time Azul e fila, por id de jogador. |
 | `ev[]`, `h[]` | Lances (pontos e estatísticas) e histórico de partidas. |
 | `sp`, `per`, `rule`, `max`, `tgt{}`, `by2{}`, `dur{}` | Esporte atual e regras: jogadores por time, fila ou sorteio, vitórias seguidas, placar, vira de 2, tempo. |
 | `mix`, `pairs[]`, `house{}` | Times mistos, regras de dupla e regras da casa por esporte. |
 | `tab`, `evOpen`, `toast`, `noInstall` | Estado da interface. |
 
+Presença é guardada em `pres`, por ocorrência do jogo: `pres["<idDoJogo>@aaaa-mm-dd"][idJogador] = {s: 'vai'|'nao', at, late}`.
+Jogo semanal ganha uma ocorrência nova toda semana, então a lista zera sozinha.
+As listas `conf`, `wait` e `no` de cada jogo são calculadas (`derive`): quem chegou primeiro entra, e mensalista tem prioridade quando lota.
+
 Valores em dinheiro são números em reais (`12.5`) e só viram texto na tela (`R$ 12,50`). Datas são guardadas como `aaaa-mm-dd`.
+
+## Modo grupo (Firebase)
+
+### Banco (Firestore)
+
+| Documento | Conteúdo | Quem escreve |
+| --- | --- | --- |
+| `usuarios/{uid}` | `{grupos[], atual, nomes{}}`: grupos da pessoa | a própria pessoa |
+| `convites/{token}` | `{gid, nome}`. O token é o segredo do link. | organizador |
+| `grupos/{gid}` | `{nome, dono, admins[], membros[], perfis{uid: {nome, foto, pid}}, convite, dados}`. `dados` é o estado `S` sem o que é do aparelho nem do dia. | organizador; membro só o próprio perfil e entrar/sair |
+| `grupos/{gid}/dias/{aaaa-mm-dd}` | `{ev[], h[]}`: lances e partidas do dia | organizador |
+| `grupos/{gid}/presencas/{ocorrência}` | `{r: {idJogador: {s, at, late}}}` | organizador de todos; membro só a própria resposta |
+
+As regras estão em `firestore.rules`. O app esconde os botões, mas quem garante são as regras.
+
+### Papéis
+
+- **Dono:** criou o grupo. Não pode ser tirado.
+- **Organiza (admins):** mexe em tudo: jogadores, níveis, jogos, times, placar, regras e membros.
+- **Joga:** vê tudo, toca em **Vou / Não vou** e escolhe qual jogador da lista é ele ("Quem sou eu").
+
+### Como sincroniza
+
+- `cloud.js` escuta o grupo, os dias e as presenças (`onSnapshot`) e o `app.js` remonta `S` a partir disso.
+- Quando o organizador salva, `cloud.js` compara com o último envio e grava só o que mudou.
+- O cache do Firestore guarda tudo no aparelho: sem internet o app abre e as mudanças sobem quando a conexão volta.
+- Login: popup no computador, redirecionamento no celular e no app instalado.
 
 ## Cuidados com o iPhone
 
@@ -78,3 +120,4 @@ Uma versão nova aparece na **segunda** abertura depois do deploy. Mudou a lista
 - Local: `python -m http.server 5173 --directory web`, navegador em tamanho de celular (390×844).
 - Offline e instalação só funcionam em HTTPS: use o link de prévia da Vercel.
 - Antes de lançar, abra num iPhone de verdade: Safari normal e app instalado.
+- Modo grupo sem projeto de verdade: emuladores do Firebase e `?emu` no endereço. Passo a passo em [FIREBASE.md](FIREBASE.md).

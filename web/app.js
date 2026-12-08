@@ -37,10 +37,10 @@ let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let S,pending=null,lastSide=null;
 
-function emptyState(){const s=sample();Object.assign(s,{players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],pairs:[],mix:false,house:{},tab:'agenda',toast:'',nid:1,eid:1});return s}
+function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],pairs:[],mix:false,house:{},tab:'agenda',toast:'',nid:1,eid:1});return s}
 /* a resenha real de Matão: primeiro uso e "Carregar exemplo" */
 function matao(){
-  const s=emptyState();
+  const s=emptyState();delete s.pres;
   s.players=['Vitor Nascimento','Le','Rafael Moretti','Pedro Pedro','Jess Lunardi','Vinicius Chanes'].map((n,i)=>({id:i+1,n,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0}));
   s.nid=7;s.per=3;s.sp='volei';
   s.evs=[{id:'e1',n:'Vôlei na areia',sp:'volei',rep:false,dow:1,date:'2026-12-07',t:'18:20',f:'20:00',loc:'Ginásio de Matão · quadra de areia',addr:'Matão - SP',vagas:12,pay:'free',val:0,mval:0,prazo:2,min:6,paid:{},conf:[1,2,3,4,5,6],no:[],wait:[]}];
@@ -65,7 +65,41 @@ function sample(){
   return s;
 }
 function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return null}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const EMU=['localhost','127.0.0.1'].includes(location.hostname)&&new URLSearchParams(location.search).has('emu');
+const HAS_CLOUD=!!(window.QF_FIREBASE||EMU);
+const cloud=HAS_CLOUD&&(localStorage.getItem('quemfica.mode')!=='local'||new URLSearchParams(location.search).has('c'));
+const LOCAL_KEYS=['tab','evOpen','noInstall','sf','stat','sp','evForm'];
+const QF=()=>window.QF_CLOUD;
+const ready=()=>cloud&&QF()&&QF().status==='ready';
+const admin=()=>!cloud||(ready()&&QF().isAdmin());
+const member=()=>ready()&&!QF().isAdmin();
+function save(){
+  if(!cloud){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
+  const ui={};LOCAL_KEYS.forEach(k=>ui[k]=S[k]);try{localStorage.setItem('quemfica.ui',JSON.stringify(ui))}catch(e){}
+  if(ready())QF().push(S);
+}
+/* o que veio da nuvem vira o estado do app; campos de tela continuam os deste aparelho */
+function applyCloud(){
+  const C=QF(),ui={},toast=S.toast;LOCAL_KEYS.forEach(k=>ui[k]=S[k]);
+  S=Object.assign(emptyState(),JSON.parse(JSON.stringify(C.core||{})),ui);
+  S.ev=[];S.h=[];
+  for(const d of Object.keys(C.dias||{}).sort()){S.ev.push(...(C.dias[d].ev||[]));S.h.push(...(C.dias[d].h||[]))}
+  S.ev.sort((a,b)=>a.id-b.id);S.h.sort((a,b)=>b.d.localeCompare(a.d)||b.m-a.m);
+  S.pres=JSON.parse(JSON.stringify(C.presencas||{}));
+  migrate();S.toast=toast;
+  C.mark(S);
+}
+let sheetRefresh=null,askedPick=false,viewDirty=false;
+window.addEventListener('qfcloud',ev=>{
+  const C=QF(),t=ev.detail.type;
+  if(t==='data')applyCloud();
+  if(C.error&&C.status==='ready'){S.toast=C.error;C.error=''}
+  const f=document.activeElement;
+  if(t==='data'&&f&&$('view').contains(f)&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))viewDirty=true;else render();
+  if(t==='data'&&sheetRefresh)sheetRefresh();
+  if(C.status==='ready'&&!askedPick&&!C.myPid()&&!sheet.classList.contains('on')&&(S.players.length||C.isAdmin())){askedPick=true;openPickMe()}
+});
+document.addEventListener('focusout',()=>{if(viewDirty){viewDirty=false;setTimeout(render,0)}});
 const P=id=>S.players.find(p=>p.id===id)||{n:'?',l:1,p:''};
 const nm=id=>esc(P(id).n);
 const sp=()=>SP[S.sp];
@@ -174,7 +208,7 @@ function vTimes(){
   const card=teamCard;
   const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Perdedor sai e o desafiante é sorteado entre quem espera.`;
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}<div class="teams">${card('a')}${card('b')}</div>
-  <div class="row" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button><button class="btn" data-act="fill">Completar com a fila</button></div>
+  <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button><button class="btn" data-act="fill">Completar com a fila</button></div>
   <h2>Fila <small>${S.Q.length} esperando</small></h2>
   <ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}${i===0?' <span class="tag q">próximo time</span>':''}</span><span class="stars">${stars(P(id).l)}</span></li>`).join('')||'<li class="empty">Ninguém na fila. Se o perdedor tiver que sair, ele volta direto.</li>'}</ul>
   <h2>Regras <small><button class="btn sm" data-act="tab:regras">Mudar regras</button></small></h2>
@@ -182,21 +216,70 @@ function vTimes(){
   <h2>Partidas de hoje <small>${today_.length} jogadas</small></h2>
   <ul class="list feed">${today_.map((h,i)=>`<li><span>${today_.length-i}. <span class="tag a">${SIDE.a}</span> ${h.sa} × ${h.sb} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]}</span></li>`).join('')||'<li class="empty">Nenhuma partida encerrada hoje.</li>'}</ul>`;
 }
+const GICON='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>';
+const first=n=>esc(String(n||'').split(' ')[0]);
+function localCount(){const L=load();return L&&L.players&&L.players.length?{p:L.players.length,e:(L.evs||[]).length}:null}
+function vGate(){
+  const C=QF(),st=C?C.status:'loading';
+  const hero=t=>`<div class="hero"><img src="/icons/icon.svg" alt="" width="76" height="76"><h1>Quem fica<i>.</i></h1>${t?`<p>${t}</p>`:''}</div>`;
+  const err=C&&C.error?`<div class="note"><span>${esc(C.error)}</span></div>`:'';
+  if(!C||st==='loading')return hero('Carregando…');
+  if(st==='error')return hero(esc(C.error||'Sem conexão.'))+`<div class="gate-acts"><button class="btn dark" data-act="reload">Tentar de novo</button><button class="btn" data-act="uselocal">Usar sem conta, só neste aparelho</button></div>`;
+  if(st==='signedOut')return hero(C.invite?`Você foi chamado pro grupo <b>${esc(C.invite.nome)}</b>. Entre com sua conta Google pra confirmar presença nos jogos.`:'Agenda, presença, sorteio de times e placar da resenha, com a galera toda no mesmo grupo.')+err+
+    `<div class="gate-acts"><button class="btn gbtn" data-act="signin">${GICON}Entrar com Google</button>${C.invite?'':'<button class="btn" data-act="uselocal">Usar sem conta, só neste aparelho</button>'}</div><p class="explain c">O app usa só seu nome, e-mail e foto da conta Google.</p>`;
+  if(st==='invite')return hero(`Oi, ${first(C.user.nome)}! Você foi chamado pro grupo <b>${esc(C.invite.nome)}</b>.`)+err+
+    `<div class="gate-acts"><button class="btn lime" data-act="join">Entrar no grupo</button><button class="btn" data-act="nojoin">Agora não</button></div>`;
+  if(st==='noGroup'){const L=localCount();return hero(`Oi, ${first(C.user.nome)}! Crie o grupo da sua resenha e depois mande o link de convite pra galera.`)+err+
+    `<form class="evf" id="gf"><label class="w">Nome do grupo<input id="gf-n" required maxlength="40" placeholder="Ex.: Vôlei de quinta" autocomplete="off" enterkeyhint="done"></label>
+    ${L?`<label class="ck w"><input type="checkbox" id="gf-imp" checked> Levar o que já está neste aparelho (${L.p} jogadores, ${L.e} jogos)</label>`:''}
+    <div class="acts" style="grid-template-columns:1fr"><button class="btn lime" type="submit">Criar grupo</button></div></form>
+    <p class="explain c">Foi convidado? Abra o link que mandaram no WhatsApp.</p>
+    <div class="gate-acts">${(C.grupos||[]).length?`<button class="btn" data-act="grps">Voltar pra um grupo meu</button>`:''}<button class="btn" data-act="signout">Sair da conta (${esc(C.user.email)})</button></div>`}
+  return hero('');
+}
+function vGrupo(){
+  const C=QF(),g=C.group,adm=C.isAdmin(),me=C.user.uid;
+  const role=u=>u===g.dono?'dono':g.admins.includes(u)?'organiza':'joga';
+  const ms=g.membros.map(u=>({u,...(g.perfis[u]||{nome:'?'})})).sort((a,b)=>(a.u===g.dono?-1:0)-(b.u===g.dono?-1:0)||String(a.nome).localeCompare(b.nome,'pt-BR'));
+  const msg=`Entra no grupo ${g.nome} no Quem Fica pra confirmar presença nos jogos: ${C.inviteUrl()}`;
+  return `<h2 style="margin-top:0">${esc(g.nome)} <small>${ms.length} ${ms.length>1?'pessoas':'pessoa'}</small></h2>
+  ${adm?`<p class="explain" style="margin-bottom:8px">Mande o link no grupo do WhatsApp. Quem abrir entra com o Google e já confirma presença.</p>
+  <div class="grid2"><button class="btn" data-act="copylink">Copiar link</button><a target="_blank" rel="noopener" class="btn lime" href="https://wa.me/?text=${encodeURIComponent(msg)}">Mandar no WhatsApp</a></div>`:''}
+  <ul class="list mem">${ms.map(m=>`<li>${m.foto?`<img src="${esc(m.foto)}" alt="" width="36" height="36" referrerpolicy="no-referrer">`:`<i>${first(m.nome).charAt(0)}</i>`}<span><b>${esc(m.nome)}${m.u===me?' (você)':''}</b><small>${role(m.u)} · ${m.pid?`na lista como ${nm(m.pid)}`:'sem jogador ligado'}</small></span>${adm&&m.u!==me&&m.u!==g.dono?`<button class="btn sm" data-act="memb:${m.u}">Gerenciar</button>`:m.u===me?`<button class="btn sm" data-act="pickme">Quem sou eu</button>`:''}</li>`).join('')}</ul>
+  <div class="row" style="margin-top:10px">${adm?'<button class="btn sm" data-act="newinv">Trocar link de convite</button>':''}<button class="btn sm" data-act="grps">Meus grupos</button>${C.isOwner()?'':'<button class="btn sm" data-act="leave">Sair do grupo</button>'}<button class="btn sm" data-act="signout">Sair da conta</button></div>`;
+}
+function openPickMe(){
+  const C=QF(),cur=C.myPid(),adm=C.isAdmin();
+  const taken=new Set(Object.entries(C.group.perfis).filter(([u,p])=>u!==C.user.uid&&p&&p.pid).map(([u,p])=>p.pid));
+  openSheet('Quem é você',`<h3>Quem é você na lista?</h3><p>Assim suas confirmações e estatísticas ficam no seu nome.</p>
+  ${S.players.length?`<ul class="list ci">${[...S.players].sort(byName).map(p=>`<li><button class="mk ${p.id===cur?'vai':''}" data-act="pickpid:${p.id}" ${taken.has(p.id)?'disabled':''}><span>${esc(p.n)}</span><em>${p.id===cur?'Sou eu':taken.has(p.id)?'Já tem dono':''}</em></button></li>`).join('')}</ul>`:''}
+  ${adm?`<button class="btn dark" style="width:100%;margin-top:12px" data-act="addme">Não estou na lista: me adicionar</button>`:`<p class="explain" style="margin-top:12px">Não achou seu nome? Peça pra quem organiza te adicionar na Galera.</p>`}
+  <button class="btn" style="width:100%;margin-top:8px" data-act="close">Agora não</button>`);
+}
+function openMember(uid){
+  const C=QF(),g=C.group,m=g.perfis[uid]||{nome:'?'},isA=g.admins.includes(uid);
+  openSheet('Gerenciar',`<h3>${esc(m.nome)}</h3><p>${isA?'Organiza o grupo: pode mudar tudo.':'Joga: confirma presença e vê tudo, mas não muda nada.'}</p>
+  <form class="evf" id="mf"><input type="hidden" id="mf-u" value="${esc(uid)}"><label class="w">Na lista de jogadores é<select id="mf-p"><option value="">Ninguém</option>${[...S.players].sort(byName).map(p=>`<option value="${p.id}" ${p.id===m.pid?'selected':''}>${esc(p.n)}</option>`).join('')}</select></label>
+  <div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn lime" type="submit">Salvar</button></div></form>
+  <div class="grid2"><button class="btn" data-act="admin:${uid}:${isA?0:1}">${isA?'Tirar de organizador':'Tornar organizador'}</button><button class="btn" data-act="kick:${uid}">Tirar do grupo</button></div>`);
+}
 function vGalera(){
   const pres=S.present.map(P),abs=S.players.filter(p=>!S.present.includes(p.id)).sort(byName);
   const where=id=>{const s=sideOf(id);if(s)return`<span class="tag ${s}">${SIDE[s]}</span>`;const q=S.Q.indexOf(id);return q>=0?`<span class="tag q">fila ${q+1}º</span>`:''};
-  const row=p=>{const on=S.present.includes(p.id),ord=S.present.indexOf(p.id)+1;return`<li><button class="check ${on?'on':''}" data-act="pres:${p.id}" aria-pressed="${on}" aria-label="${on?'Marcar ausente':'Marcar presente'}: ${esc(p.n)}">${on?ord+'º':''}</button><button class="nm" data-act="editp:${p.id}">${esc(p.n)} ${on?where(p.id):''}<small>${esc(p.p||'Sem posição')}${p.fx?' · fixo':''}${p.mensal?' · mensalista':''}${p.furos?` · <span class="furo">${p.furos} furo${p.furos>1?'s':''}</span>`:''} · editar</small></button><span class="lv" aria-label="Nível">${[1,2,3,4,5].map(n=>`<button class="${n<=p.l?'on':''}" data-act="lvl:${p.id}:${n}" aria-label="Nível ${n}">★</button>`).join('')}</span></li>`};
-  return `${S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}<button class="btn dark" style="width:100%" data-act="newp">+ Novo jogador</button>
+  const row=p=>{const on=S.present.includes(p.id),ord=S.present.indexOf(p.id)+1;return`<li><button class="check ${on?'on':''}" data-act="pres:${p.id}" aria-pressed="${on}" aria-label="${on?'Marcar ausente':'Marcar presente'}: ${esc(p.n)}">${on?ord+'º':''}</button><button class="nm" data-act="editp:${p.id}">${esc(p.n)} ${on?where(p.id):''}<small>${esc(p.p||'Sem posição')}${p.fx?' · fixo':''}${p.mensal?' · mensalista':''}${furosOf(p.id)?` · <span class="furo">${furosOf(p.id)} furo${furosOf(p.id)>1?'s':''}</span>`:''} · editar</small></button><span class="lv" aria-label="Nível">${[1,2,3,4,5].map(n=>`<button class="${n<=p.l?'on':''}" data-act="lvl:${p.id}:${n}" aria-label="Nível ${n}">★</button>`).join('')}</span></li>`};
+  return `${S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}${ready()?vGrupo()+'<h2>Jogadores</h2>':''}<button class="btn dark adm" style="width:100%" data-act="newp">+ Novo jogador</button>
   <h2>Presentes hoje <small>${pres.length} de ${S.players.length} · ordem de chegada</small></h2>
   <ul class="list who">${pres.map(row).join('')||`<li class="empty">${S.players.length?'Marque quem chegou. O número vira a ordem da fila.':'Ninguém cadastrado ainda. Toque em “+ Novo jogador” pra começar.'}</li>`}</ul>
   <h2>Não vieram</h2>
   <ul class="list who">${abs.map(row).join('')||`<li class="empty">${S.players.length?'Todo mundo veio.':'—'}</li>`}</ul>
-  <button class="btn" style="width:100%;margin-top:16px" data-act="newday">Novo dia: limpar presença</button>
+  <button class="btn adm" style="width:100%;margin-top:16px" data-act="newday">Novo dia: limpar presença</button>
+  ${cloud?(admin()?`<h2>Backup</h2><p class="explain" style="margin-bottom:8px">Os dados ficam na nuvem do grupo. Se quiser, guarde uma cópia em arquivo.</p><div class="row"><button class="btn sm" data-act="backup">Salvar backup</button></div>`:''):`
+  ${HAS_CLOUD?`<h2>Conta</h2><p class="explain" style="margin-bottom:8px">Entre com o Google pra criar um grupo e a galera confirmar presença pelo próprio celular.</p><button class="btn gbtn" style="width:100%" data-act="gocloud">${GICON}Entrar com Google</button>`:''}
   <h2>Dados do app <small>só neste aparelho</small></h2>
   <p class="explain" style="margin-bottom:8px">Nada vai pra internet. Pra trocar de celular ou não perder nada, salve um backup de vez em quando.</p>
   <div class="row"><button class="btn sm" data-act="backup">Salvar backup</button><button class="btn sm" data-act="restore">Restaurar backup</button></div>
   <div class="row" style="margin-top:8px"><button class="btn sm" data-act="demo">Carregar exemplo</button><button class="btn sm" data-act="wipe">Apagar tudo</button></div>
-  <input type="file" id="restore" accept="application/json,.json" hidden>`;
+  <input type="file" id="restore" accept="application/json,.json" hidden>`}`;
 }
 let pendingRestore=null;
 function exportBackup(){
@@ -261,8 +344,8 @@ function vRegras(){
   </div>
   <h2>Regras da casa <small>${house.length}</small></h2>
   <ul class="list pairs house">${house.map((r,i)=>`<li><span>${esc(r)}</span><button class="btn sm" data-act="hdel:${i}" aria-label="Remover regra">Remover</button></li>`).join('')||'<li class="empty">Nenhuma ainda. Escreva abaixo ou toque numa sugestão.</li>'}</ul>
-  <form class="add" id="hf" style="margin-top:10px"><input id="hf-t" maxlength="80" placeholder="Ex.: saque por baixo liberado" enterkeyhint="done" autocomplete="off"><button class="btn dark" type="submit">Adicionar</button></form>
-  ${sugg.length?`<div class="sugg">${sugg.map((x,i)=>`<button class="chip" data-act="hadd:${i}">+ ${esc(x)}</button>`).join('')}</div>`:''}
+  <form class="add adm" id="hf" style="margin-top:10px"><input id="hf-t" maxlength="80" placeholder="Ex.: saque por baixo liberado" enterkeyhint="done" autocomplete="off"><button class="btn dark" type="submit">Adicionar</button></form>
+  ${sugg.length?`<div class="sugg adm">${sugg.map((x,i)=>`<button class="chip" data-act="hadd:${i}">+ ${esc(x)}</button>`).join('')}</div>`:''}
   <button class="btn lime" style="width:100%;margin-top:18px" data-act="rshare">Mandar regras no WhatsApp</button>`;
 }
 function rulesTxt(){
@@ -295,7 +378,7 @@ function openPl(id){
   sheet.innerHTML=`<div role="dialog" aria-label="Lançar estatística"><h3>${esc(p.n)} ${s?`<span class="tag ${s}">${SIDE[s]}</span>`:''}</h3><p>${esc(p.p||'')} · ${stars(p.l)}${s?' · ponto aqui também conta no placar':''}</p><div class="grid2">${btns}<button class="btn dark" data-act="close">Fechar</button></div></div>`;
   sheet.classList.add('on');
 }
-function closeSheet(){sheet.classList.remove('on');sheet.innerHTML='';pending=null}
+function closeSheet(){sheet.classList.remove('on');sheet.innerHTML='';pending=null;sheetRefresh=null}
 function openSheet(label,html){sheet.innerHTML=`<div role="dialog" aria-modal="true" aria-label="${label}">${html}</div>`;sheet.classList.add('on')}
 const names=ids=>ids.length?ids.map(nm).join(', '):'ninguém';
 function openEvForm(){
@@ -338,6 +421,7 @@ function openPair(){
 }
 function markState(e,id){return e.conf.includes(id)?'vai':e.wait.includes(id)?'espera':e.no.includes(id)?'nao':''}
 function openMark(e){
+  sheetRefresh=()=>{const e2=evById(e.id);if(e2&&sheet.classList.contains('on')){derive(e2);openMark(e2)}};
   const lab={vai:'Vai',espera:'Na espera',nao:'Não vai','':'Sem resposta'},keep=sheet.firstElementChild?sheet.firstElementChild.scrollTop:0;
   openSheet('Marcar presença',`<h3>Quem vai no ${esc(e.n)}?</h3><p>Toque pra alternar entre vai, não vai e sem resposta. Lotou? Vai pra espera. ${e.conf.length} de ${e.vagas} confirmados.</p>
   ${S.players.length?`<ul class="list ci">${[...S.players].sort(byName).map(p=>{const st=markState(e,p.id);return`<li><button class="mk ${st}" data-act="mk:${e.id}:${p.id}"><span>${esc(p.n)}</span><em>${lab[st]}</em></button></li>`}).join('')}</ul>`:'<p class="empty">Cadastre a galera na aba Galera primeiro.</p>'}
@@ -411,16 +495,25 @@ const settled=(e,pid)=>{const x=payOf(e,pid);return !x||x[2]==='ok'};
 function evStart(e){const d=nextDate(e),[h,m]=e.t.split(':').map(Number);d.setHours(h,m,0,0);return d}
 function pastDeadline(e){return e.prazo>0&&Date.now()>evStart(e)-e.prazo*36e5}
 function deadlineTxt(e){if(!e.prazo)return'Pode desistir até a hora do jogo';const d=new Date(evStart(e)-e.prazo*36e5);return`Desistir sem contar furo até ${DOW[d.getDay()]}, ${hrs(dd(d.getHours())+':'+dd(d.getMinutes()))}`}
-function rsvp(e,pid,yes){
-  const was=e.conf.includes(pid);
-  e.conf=e.conf.filter(x=>x!==pid);e.wait=e.wait.filter(x=>x!==pid);e.no=e.no.filter(x=>x!==pid);
-  if(yes){
-    if(e.conf.length<e.vagas)e.conf.push(pid);
-    else if(e.pay==='mensal'&&P(pid).mensal){const av=[...e.conf].reverse().find(x=>!P(x).mensal);if(av){e.conf=e.conf.filter(x=>x!==av);e.wait.unshift(av);e.conf.push(pid);S.toast=`${nm(av)} (avulso) foi pra espera: mensalista tem prioridade.`}else e.wait.push(pid)}
-    else e.wait.push(pid);
-  }
-  else{e.no.push(pid);if(was&&e.wait.length&&e.conf.length<e.vagas){const up=e.wait.shift();e.conf.push(up);S.toast=`${nm(up)} saiu da lista de espera e está confirmado em ${esc(e.n)}.`}}
+/* Presença: cada resposta é um registro com horário; quem vai, espera e não vai saem dele.
+   A chave é a ocorrência (jogo@data), então jogo semanal começa zerado toda semana. */
+const occ=e=>e.id+'@'+ymd(nextDate(e));
+function presOf(e){return (S.pres&&S.pres[occ(e)])||{}}
+function derive(e){
+  const L=Object.entries(presOf(e)).map(([pid,v])=>({pid:+pid,s:v.s,at:v.at||0})).filter(x=>S.players.some(p=>p.id===x.pid)).sort((a,b)=>a.at-b.at);
+  const vai=L.filter(x=>x.s==='vai').map(x=>x.pid);
+  let conf=vai.slice(0,e.vagas);
+  if(e.pay==='mensal'&&vai.length>e.vagas){const keep=new Set([...vai.filter(id=>P(id).mensal),...vai.filter(id=>!P(id).mensal)].slice(0,e.vagas));conf=vai.filter(id=>keep.has(id))}
+  e.conf=conf;e.wait=vai.filter(id=>!conf.includes(id));e.no=L.filter(x=>x.s==='nao').map(x=>x.pid);
 }
+function setPres(e,pid,st,late){
+  const k=occ(e);S.pres=S.pres||{};const r=S.pres[k]=S.pres[k]||{};
+  if(!st)delete r[pid];else r[pid]={s:st,at:Date.now(),...(late?{late:true}:{})};
+  if(!Object.keys(r).length)delete S.pres[k];
+  if(window.QF_CLOUD)QF_CLOUD.pres(k,pid,st?r[pid]:null);
+}
+/* furos: os do check-in (no cadastro) + desistências depois do prazo (nas respostas) */
+function furosOf(pid){let n=P(pid).furos||0;for(const k in (S.pres||{})){const v=S.pres[k][pid];if(v&&v.late)n++}return n}
 function gcal(e){
   const d=nextDate(e),ds=ymd(d).replace(/-/g,''),tt=x=>x.replace(':','')+'00';
   const q=new URLSearchParams({action:'TEMPLATE',text:e.n,dates:`${ds}T${tt(e.t)}/${ds}T${tt(e.f)}`,location:fullAddr(e).replace(' · ',', '),details:`${SP[e.sp].n} · ${e.vagas} vagas${e.val?' · '+brl(e.val)+' por pessoa':''}. Confirme presença no Quem Fica.`});
@@ -428,26 +521,31 @@ function gcal(e){
   return'https://calendar.google.com/calendar/render?'+q.toString();
 }
 function inviteTxt(e){return`Bora pro ${e.n}! ${whenTxt(e)}, ${e.loc}${e.addr?' ('+e.addr+')':''}. ${e.vagas-e.conf.length>0?'Faltam '+(e.vagas-e.conf.length)+' vagas':'Lotado, entra na lista de espera'}. ${e.pay==='free'?'Sem custo.':payTxt(e)+'.'} ${deadlineTxt(e)}. Responde aqui se vai!`}
+function meRow(e){
+  const pid=QF().myPid();if(!pid)return`<button class="btn" data-act="pickme">Diga quem você é pra confirmar</button>`;
+  const st=markState(e,pid);
+  return`<div class="evb"><button class="btn ${st==='vai'||st==='espera'?'lime':''}" data-act="me:${e.id}:vai">${st==='vai'?'Vou ✓':st==='espera'?'Na espera':'Vou'}</button><button class="btn ${st==='nao'?'dark':''}" data-act="me:${e.id}:nao">${st==='nao'?'Não vou ✓':'Não vou'}</button></div>`;
+}
 function ecard(e,open){
   const d=nextDate(e),c=e.conf.length,pct=Math.min(100,c/e.vagas*100);
   return`<div class="ecard"><button class="ehead" ${open?'':`data-act="evo:${e.id}"`}><span class="evd"><b>${DOW[d.getDay()].toUpperCase()}</b>${d.getDate()}</span><span><b>${esc(e.n)}</b><small>${esc(whenTxt(e))} · ${esc(e.loc)}</small></span><span class="tag q">${SP[e.sp].n}</span></button>
   <div class="evv"><span>${c} de ${e.vagas} vagas confirmadas</span><span>${payTxt(e)}</span></div><div class="evbar"><i style="width:${pct.toFixed(0)}%"></i></div>
   <div class="evv"><span class="${c<e.min?'warnt':'okt'}">${c<e.min?`Faltam ${e.min-c} pro mínimo de ${e.min}`:'Jogo garantido'}</span><span>${e.pay==='free'?'Quadra pública ou já paga':`Pagos ${e.conf.filter(x=>settled(e,x)).length} de ${c}`}</span></div>
-  <div class="evb"><button class="btn" data-act="mark:${e.id}">Marcar presença</button><button class="btn" data-act="evinv:${e.id}">Convidar</button></div>
+  ${member()?meRow(e):`<div class="evb"><button class="btn" data-act="mark:${e.id}">Marcar presença</button><button class="btn" data-act="evinv:${e.id}">Convidar</button></div>`}
   ${e.wait.length?`<small class="evw">${e.wait.length} na lista de espera</small>`:''}</div>`;
 }
 function vAgenda(){
   const e=S.evOpen&&evById(S.evOpen);
   if(e){
     const chip=id=>{const x=payOf(e,id);return x?`<button class="pchip ${x[2]}" data-act="paytog:${e.id}:${id}" title="Toque pra marcar como pago">${x[1]}</button>`:''};
-    const lst=(ids,num,pay)=>ids.length?`<ol class="olist" ${num?'':'style="list-style:none;padding-left:0"'}>${ids.map(id=>`<li><span>${nm(id)}${P(id).mensal&&e.pay==='mensal'?' <span class="tag q">M</span>':''}${P(id).furos?` <span class="furo">${P(id).furos} furo${P(id).furos>1?'s':''}</span>`:''}</span>${pay?chip(id):`<span class="stars">${stars(P(id).l)}</span>`}</li>`).join('')}</ol>`:'<p class="empty">Ninguém.</p>';
-    return`<div class="row" style="justify-content:space-between;margin-bottom:10px"><button class="btn sm" data-act="evback">← Agenda</button><button class="btn sm" data-act="evdel:${e.id}">Excluir jogo</button></div>
+    const lst=(ids,num,pay)=>ids.length?`<ol class="olist" ${num?'':'style="list-style:none;padding-left:0"'}>${ids.map(id=>`<li><span>${nm(id)}${P(id).mensal&&e.pay==='mensal'?' <span class="tag q">M</span>':''}${furosOf(id)?` <span class="furo">${furosOf(id)} furo${furosOf(id)>1?'s':''}</span>`:''}</span>${pay?chip(id):`<span class="stars">${stars(P(id).l)}</span>`}</li>`).join('')}</ol>`:'<p class="empty">Ninguém.</p>';
+    return`<div class="row" style="justify-content:space-between;margin-bottom:10px"><button class="btn sm" data-act="evback">← Agenda</button><button class="btn sm adm" data-act="evdel:${e.id}">Excluir jogo</button></div>
     ${ecard(e,true)}
     <div class="addr"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span><b>${esc(e.loc)}</b>${e.addr?esc(e.addr):'Sem endereço cadastrado'}</span><a target="_blank" rel="noopener" class="btn sm" href="${esc(mapUrl(e))}">Abrir no mapa</a></div>
     <div class="grid2" style="margin-top:10px"><button class="btn" data-act="evinv:${e.id}">Convidar no WhatsApp</button><a target="_blank" rel="noopener" class="btn" href="${esc(gcal(e))}">Adicionar ao Google Agenda</a></div>
     <div class="rulesbox"><span>${deadlineTxt(e)}; depois disso conta furo.</span><span>Mínimo de ${e.min} pra acontecer: se não bater até ${Math.max(e.prazo,1)}h antes, melhor desmarcar e avisar o grupo.</span>${e.pay==='mensal'?'<span>Mensalista tem prioridade na vaga até 24h antes.</span>':''}</div>
-    <button class="btn dark" style="width:100%;margin-top:10px" data-act="evstart:${e.id}">Fazer check-in e começar o jogo</button>
-    <h2>Confirmados <small><button class="btn sm dark" data-act="mark:${e.id}">Marcar presença</button></small></h2>
+    <button class="btn dark adm" style="width:100%;margin-top:10px" data-act="evstart:${e.id}">Fazer check-in e começar o jogo</button>
+    <h2>Confirmados <small><button class="btn sm dark adm" data-act="mark:${e.id}">Marcar presença</button></small></h2>
     <p class="explain" style="margin-bottom:6px">A ordem de confirmação vira a ordem da fila no dia.${e.pay==='free'?'':' Organizador toca no status pra confirmar o pagamento.'}</p>${lst(e.conf,1,e.pay!=='free')}
     <h2>Lista de espera <small>${e.wait.length}</small></h2>${lst(e.wait,1)}
     <h2>Não vão <small>${e.no.length}</small></h2>${lst(e.no,0)}`;
@@ -455,10 +553,10 @@ function vAgenda(){
   const t0=new Date();t0.setHours(0,0,0,0);
   const all=[...S.evs].sort((a,b)=>nextDate(a)-nextDate(b)),evs=all.filter(e=>e.rep||nextDate(e)>=t0),past=all.filter(e=>!e.rep&&nextDate(e)<t0).reverse();
   return`${installNote()}${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
-  <h2 style="margin-top:0">Próximos jogos <small><button class="btn sm dark" data-act="evnew">+ Novo jogo</button></small></h2>
-  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Galera, depois crie o primeiro jogo aqui. Quer ver como fica? Galera › Carregar exemplo.</span></div>')}</div>
+  <h2 style="margin-top:0">Próximos jogos <small><button class="btn sm dark adm" data-act="evnew">+ Novo jogo</button></small></h2>
+  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Galera, depois crie o primeiro jogo aqui.'+(cloud?'':' Quer ver como fica? Galera › Carregar exemplo.')+'</span></div>')}</div>
   ${past.length?`<h2>Já rolaram <small>${past.length}</small></h2><div class="list past" style="display:grid;gap:10px">${past.map(e=>ecard(e,false)).join('')}</div>`:''}
-  <p class="explain" style="margin-top:12px">Nesta versão você marca quem vai. Depois, cada um vai poder confirmar pelo próprio celular.</p>`;
+  <p class="explain" style="margin-top:12px">${!cloud?'Sem conta, você marca quem vai. Entrando com o Google (Galera › Conta), cada um confirma pelo próprio celular.':member()?'Toque em Vou ou Não vou. Quem organiza vê na hora.':'Quem entrou pelo link confirma sozinho. Você também pode marcar por qualquer um.'}</p>`;
 }
 let ciOff=[];
 let installEv=null;
@@ -482,6 +580,10 @@ function startEv(e,came){
 }
 
 function render(){
+  const gate=cloud&&!ready();
+  $('app').classList.toggle('gate',gate);document.body.classList.toggle('member',member());
+  if(gate){$('view').innerHTML=vGate();$('sports').innerHTML='';return}
+  S.evs.forEach(derive);
   $('sports').innerHTML=Object.entries(SP).map(([k,v])=>`<button class="chip ${S.sp===k?'on':''}" role="tab" aria-selected="${S.sp===k}" data-act="sport:${k}">${v.n}</button>`).join('');
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.act==='tab:'+S.tab));
   $('app').classList.toggle('nosp',S.tab==='agenda'||S.tab==='galera');
@@ -494,7 +596,34 @@ document.addEventListener('click',ev=>{
   if(!el){if(ev.target===sheet)closeSheet();return}
   const [a,x,y,z]=el.dataset.act.split(':');
   const N=S.per;
+  if(member()&&!'tab evo evback close toast sport sf stat evinv evcopy rshare rcopy install noinstall me pickme pickpid signin signout uselocal gocloud join nojoin grps grp newgrp leave reload copylink'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
   switch(a){
+    case'signin':QF().signIn();return;
+    case'signout':QF().signOut();return;
+    case'uselocal':localStorage.setItem('quemfica.mode','local');location.replace(location.pathname+(EMU?'?emu':''));return;
+    case'gocloud':localStorage.removeItem('quemfica.mode');location.replace(location.pathname+(EMU?'?emu':''));return;
+    case'reload':location.reload();return;
+    case'join':el.disabled=true;QF().join();return;
+    case'nojoin':QF().declineInvite();return;
+    case'grps':{const C=QF(),gs=C.grupos||[];openSheet('Meus grupos',`<h3>Meus grupos</h3><ul class="list ci">${gs.map(g=>`<li><button class="mk ${g===C.gid?'vai':''}" data-act="grp:${g}"><span>${esc((C.nomes||{})[g]||'Grupo')}</span><em>${g===C.gid?'Aberto':''}</em></button></li>`).join('')}</ul><button class="btn dark" style="width:100%;margin-top:12px" data-act="newgrp">Criar outro grupo</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Fechar</button>`);return}
+    case'grp':closeSheet();if(x!==QF().gid){askedPick=false;QF().switchGroup(x)}return;
+    case'newgrp':closeSheet();QF().newGroupScreen();return;
+    case'leave':openConfirm('Sair do grupo?','Você deixa de ver os jogos desse grupo. Pra voltar, precisa de um convite novo.','leaveok','Sair');return;
+    case'leaveok':closeSheet();QF().leave();return;
+    case'copylink':try{navigator.clipboard.writeText(QF().inviteUrl()).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return;
+    case'newinv':openConfirm('Trocar o link de convite?','O link antigo para de funcionar. Quem já está no grupo continua.','newinvok','Trocar');return;
+    case'newinvok':closeSheet();QF().newInvite().then(()=>{S.toast='Link novo criado. Mande de novo no grupo.';render()});return;
+    case'pickme':openPickMe();return;
+    case'pickpid':closeSheet();QF().pickPid(+x).then(()=>{S.toast=`Pronto: você é ${P(+x).n} na lista.`;render()});return;
+    case'addme':{closeSheet();const C=QF(),nid=S.nid++;S.players.push({id:nid,n:C.user.nome,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0});save();C.pickPid(nid);S.toast='Você entrou na lista de jogadores.';break}
+    case'memb':openMember(x);return;
+    case'admin':closeSheet();QF().setAdmin(x,y==='1');return;
+    case'kick':openConfirm('Tirar do grupo?',`${esc((QF().group.perfis[x]||{}).nome||'Essa pessoa')} deixa de ver os jogos. Pra voltar, precisa de convite.`,'kickok:'+x,'Tirar');return;
+    case'kickok':closeSheet();QF().removeMember(x);return;
+    case'me':{const e=evById(x),pid=QF().myPid();if(!e||!pid)break;derive(e);const cur=markState(e,pid);
+      if(y==='vai'){if(cur==='vai'||cur==='espera')break;setPres(e,pid,'vai')}
+      else{if(cur==='nao')break;const late=cur==='vai'&&pastDeadline(e);if(late)S.toast='Você desistiu depois do prazo: conta como furo.';setPres(e,pid,'nao',late)}
+      break}
     case'tab':closeSheet();S.tab=x;if(x==='agenda')S.evOpen=null;$('view').scrollTop=0;break;
     case'evo':S.evOpen=x;$('view').scrollTop=0;break;
     case'evback':S.evOpen=null;break;
@@ -503,7 +632,7 @@ document.addEventListener('click',ev=>{
     case'editp':openPlayer(+x);return;
     case'finok':closeSheet();if(plan){applyPlan(plan);plan=null}break;
     case'evcopy':{const e=evById(x);try{navigator.clipboard.writeText(inviteTxt(e)).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
-    case'evdelok':closeSheet();S.evs=S.evs.filter(e=>e.id!==x);S.evOpen=null;break;
+    case'evdelok':closeSheet();S.evs=S.evs.filter(e=>e.id!==x);for(const k in (S.pres||{}))if(k.startsWith(x+'@'))delete S.pres[k];S.evOpen=null;break;
     case'newdayok':closeSheet();S.present=[];S.A=[];S.B=[];S.Q=[];S.st={a:0,b:0};newMatch();break;
     case'paytog':{const e=evById(x),id=+y;if(!e)break;const st=payOf(e,id);if(!st)break;if(st[0]==='atraso')P(id).mok=true;else if(st[0]!=='mensal'){e.paid=e.paid||{};e.paid[id]=st[0]==='ok'?'':'ok'}break}
     case'ci':{const e=evById(x),id=+y;ciOff=ciOff.includes(id)?ciOff.filter(v=>v!==id):[...ciOff,id];if(e)openCheckin(e);return}
@@ -553,19 +682,24 @@ document.addEventListener('click',ev=>{
     case'wipe':openConfirm('Apagar tudo?','Jogadores, jogos, partidas e estatísticas somem deste aparelho. Não dá pra desfazer.','wipeok','Apagar tudo');return;
     case'wipeok':closeSheet();S=emptyState();migrate();break;
     case'mark':{const e=evById(x);if(e)openMark(e);return}
-    case'mk':{const e=evById(x),id=+y;if(!e)return;const st=markState(e,id);
-      if(st==='')rsvp(e,id,true);
-      else if(st==='nao'){e.no=e.no.filter(v=>v!==id)}
-      else{if(st==='vai'&&pastDeadline(e)){P(id).furos=(P(id).furos||0)+1;S.toast=`${nm(id)} desistiu depois do prazo: furo registrado.`}rsvp(e,id,false)}
+    case'mk':{const e=evById(x),id=+y;if(!e)return;derive(e);const st=markState(e,id);
+      if(st==='')setPres(e,id,'vai');
+      else if(st==='nao')setPres(e,id,null);
+      else{const late=st==='vai'&&pastDeadline(e);if(late)S.toast=`${nm(id)} desistiu depois do prazo: furo registrado.`;setPres(e,id,'nao',late)}
       save();render();openMark(e);return}
   }
   save();render();
 });
 document.addEventListener('submit',ev=>{
+  if(ev.target.id==='gf'){ev.preventDefault();const n=$('gf-n').value.trim();if(!n)return;let base=emptyState();
+    if($('gf-imp')&&$('gf-imp').checked){const L=load();if(L){const keep=S;S=L;migrate();base=S;S=keep}}
+    ev.target.querySelector('[type=submit]').disabled=true;QF().createGroup(n,base).catch(e=>{console.error(e);S.toast='Não deu pra criar o grupo. Tente de novo.';render()});return}
+  if(ev.target.id==='mf'){ev.preventDefault();const u=$('mf-u').value,pid=+$('mf-p').value||null;closeSheet();QF().linkPid(u,pid);return}
+  if(member()){ev.preventDefault();closeSheet();S.toast='Só quem organiza pode mudar isso.';render();return}
   if(ev.target.id==='evf'){
     ev.preventDefault();const g=id=>$(id).value.trim(),rep=g('ef-rep')==='sem';
     const di=$('ef-date');if(!rep&&!parseDMY(di.value)){di.setCustomValidity('Data no formato dd/mm/aaaa');di.reportValidity();di.addEventListener('input',()=>di.setCustomValidity(''),{once:true});return}
-    const e={id:'e'+Date.now(),n:g('ef-n')||'Jogo',sp:g('ef-sp'),rep,dow:+g('ef-dow'),date:parseDMY(g('ef-date'))||today(),t:g('ef-t')||'19:00',f:g('ef-f')||'21:00',loc:g('ef-loc')||'Quadra',addr:g('ef-addr'),vagas:Math.max(2,+g('ef-v')||12),pay:g('ef-pay'),val:parseMoney(g('ef-val')),mval:parseMoney(g('ef-mval')),prazo:+g('ef-prazo'),min:Math.max(2,+g('ef-min')||8),paid:{},conf:[],no:[],wait:[]};
+    const e={id:'e'+Date.now(),n:g('ef-n')||'Jogo',sp:g('ef-sp'),rep,dow:+g('ef-dow'),date:parseDMY(g('ef-date'))||today(),t:g('ef-t')||'19:00',f:g('ef-f')||'21:00',loc:g('ef-loc')||'Quadra',addr:g('ef-addr'),vagas:Math.max(2,+g('ef-v')||12),pay:g('ef-pay'),val:parseMoney(g('ef-val')),mval:parseMoney(g('ef-mval')),prazo:+g('ef-prazo'),min:Math.max(2,+g('ef-min')||8),paid:{}};
     if(e.pay==='free')e.val=0;
     S.evs.push(e);closeSheet();S.evOpen=e.id;S.tab='agenda';save();render();return;
   }
@@ -587,7 +721,8 @@ setInterval(()=>{const c=$('clk');if(c&&S.clk.run){c.textContent=fmt(clockLeft()
 
 
 function start(){
-  S=load()||matao();
+  if(cloud){S=emptyState();try{Object.assign(S,JSON.parse(localStorage.getItem('quemfica.ui')||'{}'))}catch(e){}}
+  else S=load()||matao();
   migrate();
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
@@ -601,6 +736,8 @@ function migrate(){
   if(!S.pairs)S.pairs=[];if(S.mix===undefined)S.mix=false;
   if(!S.dur)S.dur={volei:0,futebol:10,basquete:0,futevolei:0};if(!S.by2)S.by2={volei:true,futebol:false,basquete:false,futevolei:true};if(!S.house)S.house={};
   S.players.forEach(p=>{if(p.furos===undefined){p.furos=0;p.mok=true}});
+  if(!S.pres){S.pres={};const t=Date.now()-1e6;S.evs.forEach(e=>{const r={};let i=0;(e.conf||[]).concat(e.wait||[]).forEach(id=>{r[id]={s:'vai',at:t+i++}});(e.no||[]).forEach(id=>{r[id]={s:'nao',at:t+i++}});if(i)S.pres[occ(e)]=r;delete e.conf;delete e.wait;delete e.no})}
+  S.evs.forEach(derive);
 }
 /* Voltar do Android e do navegador: fecha o modal, sai do jogo aberto, volta pra Agenda; na Agenda deixa sair. */
 history.replaceState({qf:0},'');history.pushState({qf:1},'');

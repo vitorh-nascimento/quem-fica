@@ -6,13 +6,15 @@ agenda dos jogos, quem vai, sorteio de times com rodízio, placar, ranking e reg
 Roda no navegador de qualquer celular (iPhone e Android) e pode ser instalado na tela de início como um app.
 É todo em português do Brasil: R$ 12,50, datas dd/mm e horário 24h.
 
-## Como está hoje (v0.3)
+## Como está hoje (v0.4)
 
-- Sem login e sem servidor: os dados ficam só no aparelho de quem usa (o organizador).
+- **Grupo com login Google:** o organizador cria o grupo, manda o link de convite no WhatsApp
+  e cada um confirma presença pelo próprio celular. A lista atualiza ao vivo pra todo mundo.
+- **Sem conta**, se preferir: os dados ficam só no aparelho, com backup em arquivo.
 - Funciona sem internet depois da primeira visita.
-- Backup em arquivo (Galera › Dados do app) pra trocar de celular ou não perder nada.
 
-Os próximos passos (grupo compartilhado, cada um confirmar pelo próprio celular, login) estão em [docs/ROADMAP.md](docs/ROADMAP.md).
+O login e o banco usam Firebase. Pra ligar, siga [docs/FIREBASE.md](docs/FIREBASE.md); enquanto não ligar, o app roda no modo sem conta.
+Próximos passos em [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Estrutura
 
@@ -21,11 +23,15 @@ web/                 o app (é isso que vai pro ar)
   index.html         casca da página
   styles.css         visual
   app.js             toda a lógica
+  cloud.js           login Google e sincronização (Firebase)
+  firebase-config.js configuração pública do Firebase (null = sem conta)
   sw.js              service worker (offline)
   manifest.webmanifest
   icons/  fonts/
 prototipo/           protótipo antigo com demo automática (congelado)
-docs/                arquitetura e roadmap
+docs/                arquitetura, roadmap e passo a passo do Firebase
+firestore.rules      quem pode ler e escrever o quê no banco
+firebase.json        regras e emuladores do Firebase
 vercel.json          configuração do deploy
 ```
 
