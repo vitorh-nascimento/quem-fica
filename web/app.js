@@ -169,6 +169,14 @@ function drawNotes(){
   return out;
 }
 function newMatch(){S.m++;S.clk={left:durS(),run:false,at:0}}
+/* placar de uma partida; vazio quando só foi marcado o vencedor */
+const placar=(sa,sb,u)=>sa||sb?`${sa} × ${sb}${u==='set'?(Math.max(sa,sb)>1?' sets':' set'):''}`:'';
+/* sorteia de novo quem está em quadra, tentando não repetir os mesmos times */
+function mixTeams(ids,antes){
+  const n=Math.ceil(ids.length/2),key=t=>[...t].sort().join();let r=balance(ids,n);
+  for(let i=0;i<20&&(key(r[0])===key(antes)||key(r[1])===key(antes));i++)r=balance(ids,n);
+  return r;
+}
 
 let plan=null;
 function makePlan(w){
@@ -176,7 +184,9 @@ function makePlan(w){
   let wait=[...S.Q];const losers=T[l],winners=T[w];
   const pick=n=>{const got=S.rule==='sorteio'?shuffle(wait).slice(0,n):wait.slice(0,n);wait=wait.filter(x=>!got.includes(x));return got};
   const p={w,l,sa:sc('a'),sb:sc('b'),streak:st[w],both:false,out:[],inn:[],back:[]};
-  if(S.max>0&&st[w]>=S.max){
+  if(!wait.length){ // ninguém esperando: não há rodízio
+    Object.assign(p,{noq:true,A:T.a,B:T.b,Q:[],st,msg:`${SIDE[w]} venceu. Mesmos times na próxima.`});
+  }else if(S.max>0&&st[w]>=S.max){
     let nw=pick(2*N);const extra=shuffle(losers).concat(shuffle(winners)),back=[];
     while(nw.length<2*N&&extra.length){const x=extra.shift();back.push(x);nw.push(x)}
     const [x,y]=S.rule==='sorteio'?balance(nw,N):[nw.slice(0,N),nw.slice(N)];
@@ -192,7 +202,7 @@ function makePlan(w){
   return p;
 }
 function applyPlan(p){
-  S.h.unshift({m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,d:today()});
+  S.h.unshift({m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,d:today(),...(p.u?{u:p.u}:{})});
   S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;newMatch();
 }
 function finish(w){plan=makePlan(w);openFinish(plan)}
@@ -208,8 +218,15 @@ function addStat(pid,k,v){
 function togglePres(id){
   const N=S.per;
   if(S.present.includes(id)){['present','A','B','Q'].forEach(k=>S[k]=S[k].filter(x=>x!==id))}
-  else{S.present.push(id);if(S.A.length<N)S.A.push(id);else if(S.B.length<N)S.B.push(id);else S.Q.push(id)}
+  else{S.present.push(id);const t=S.A.length<=S.B.length?['A','B']:['B','A'],k=t.find(k=>S[k].length<N);S[k||'Q'].push(id)}
   save();render();
+}
+
+/* muda o tamanho dos times e redistribui quem está presente */
+function setSize(n){
+  S.per=Math.min(11,Math.max(1,n));
+  if(!S.present.length)return;
+  const[a,b]=balance(S.present.slice(0,2*S.per),S.per);S.A=a;S.B=b;S.Q=S.present.slice(2*S.per);S.st={a:0,b:0};
 }
 
 /* views */
@@ -223,26 +240,29 @@ function vJogo(){
   <div class="board">${side('a')}${side('b')}</div>
   ${durS()?`<div class="clock"><b id="clk">${fmt(clockLeft())}</b><button class="btn sm dark" data-act="clk">${S.clk.run?'Pausar':'Iniciar'}</button><button class="btn sm" data-act="clkr">Zerar</button></div>`:''}
   <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
-  ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><span>Confirme pra girar o rodízio: perdedor sai, fila entra.</span><button class="btn" data-act="fin:${w}">Confirmar e próxima partida</button></div>`:
-  `<div class="row"><button class="btn" data-act="fin:a">${SIDE.a} venceu</button><button class="btn" data-act="fin:b">${SIDE.b} venceu</button></div>`}
+  ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><span>${S.Q.length?'Confirme pra girar o rodízio: perdedor sai, fila entra.':'Confirme pra ir pra próxima partida.'}</span><button class="btn" data-act="fin:${w}">Confirmar e próxima partida</button></div>`:
+  `<div class="row"><button class="btn lime" data-act="score">Anotar placar${porSets()?' em sets':''}</button></div><div class="row" style="margin-top:8px"><button class="btn" data-act="fin:a">${SIDE.a} venceu</button><button class="btn" data-act="fin:b">${SIDE.b} venceu</button></div><p class="explain adm" style="margin-top:8px">Não precisa marcar ponto a ponto: no fim, anote o placar ou toque em quem venceu.</p>`}
   <h2>Em quadra <small class="adm">toque no nome pra anotar jogadas</small></h2>
   <div class="court">${team('a')}${team('b')}</div>
   <h2>Lances <small>${cur.length?`<button class="btn sm" data-act="undo">Desfazer último</button>`:''}</small></h2>
-  <ul class="list feed">${cur.slice(-6).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${statN(e.k)}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${e.t}</span></li>`).join('')||'<li class="empty">Nenhum lance ainda. '+(member()?'':'Toque em +1 pra começar.')+'</li>'}</ul>`;
+  <ul class="list feed">${cur.slice(-6).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${statN(e.k)}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${e.t}</span></li>`).join('')||'<li class="empty">Nenhum lance ainda. '+(member()?'':'O +1 é opcional.')+'</li>'}</ul>`;
 }
 function vTimes(){
   const N=S.per,today_=S.h.filter(h=>h.d===today()&&h.sp===S.sp);
   const card=teamCard;
   const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Quem perde sai, e o próximo time é sorteado entre quem está esperando.`;
-  return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}<div class="teams">${card('a')}${card('b')}</div>
+  const n=S.present.length,cabe=Math.floor(n/2),sizes=[...new Set([2,3,4,5,6,N])].sort((a,b)=>a-b);
+  return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
+  <div class="adm"><h2 style="margin-top:0">Quantos por time?</h2><div class="sizes">${sizes.map(v=>`<button class="chip ${v===N?'on':''}" aria-pressed="${v===N}" data-act="size:${v}">${v}x${v}</button>`).join('')}</div>
+  ${cabe>=2&&cabe<N?`<div class="note"><span>${n} presentes: dá ${cabe}x${cabe}${n%2?', com 1 esperando':''}.</span><button class="btn sm lime" data-act="size:${cabe}">Jogar ${cabe}x${cabe}</button></div>`:''}</div><div class="teams">${card('a')}${card('b')}</div>
   ${S.present.length?'':'<p class="explain adm" style="margin-top:10px">Pra montar os times, marque primeiro quem chegou na aba Galera.</p>'}
-  <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button><button class="btn" data-act="fill">Completar com a fila</button></div>
+  <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button>${S.Q.length?'<button class="btn" data-act="fill">Completar com a fila</button>':''}</div>
   <h2>Fila <small>${S.Q.length} esperando</small></h2>
-  <ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}${i===0?' <span class="tag q">próximo time</span>':''}</span><span class="stars">${stars(P(id).l)}</span></li>`).join('')||'<li class="empty">Ninguém na fila. Se o perdedor tiver que sair, ele volta direto.</li>'}</ul>
+  <ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}${i===0?' <span class="tag q">próximo time</span>':''}</span><span class="stars">${stars(P(id).l)}</span></li>`).join('')||`<li class="empty">${n?'Todo mundo está jogando. No fim da partida, é revanche ou misturar os times.':'Ninguém na fila.'}</li>`}</ul>
   <h2>Regras <small><button class="btn sm" data-act="tab:regras">${member()?'Ver regras':'Mudar regras'}</button></small></h2>
-  <p class="explain">${expl} Times de ${N}; ${S.max?`no máximo ${S.max} vitórias seguidas`:'sem limite de vitórias seguidas'}.</p>
+  <p class="explain">${n&&!S.Q.length?`Times de ${N}. Sem ninguém esperando, não há rodízio: a regra de quem sai volta a valer quando alguém entrar na fila.`:`${expl} Times de ${N}; ${S.max?`no máximo ${S.max} vitórias seguidas`:'sem limite de vitórias seguidas'}.`}</p>
   <h2>Partidas de hoje <small>${today_.length} jogadas</small></h2>
-  <ul class="list feed">${today_.map((h,i)=>`<li><span>${today_.length-i}. <span class="tag a">${SIDE.a}</span> ${h.sa} × ${h.sb} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]}</span></li>`).join('')||'<li class="empty">Nenhuma partida encerrada hoje.</li>'}</ul>`;
+  <ul class="list feed">${today_.map((h,i)=>`<li><span>${today_.length-i}. <span class="tag a">${SIDE.a}</span> ${placar(h.sa,h.sb,h.u)||'×'} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]}</span></li>`).join('')||'<li class="empty">Nenhuma partida encerrada hoje.</li>'}</ul>`;
 }
 const GICON='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>';
 const first=n=>esc(String(n||'').split(' ')[0]);
@@ -491,22 +511,45 @@ function openPlayer(id){
     <label class="ck w"><input type="checkbox" id="pf-fx" ${p.fx?'checked':''}> Fixo: goleiro ou levantador (um em cada time)</label>
     <div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn lime" type="submit">${id?'Salvar':'Adicionar'}</button></div></form>`);
 }
-function teamCard(s){const t=s==='a'?S.A:S.B,N=S.per;return`<div class="card ${s}"><h3>${SIDE[s]}</h3><p><span class="lvt">Nível ${avg(t)} · </span>${S.st[s]?S.st[s]+(S.st[s]>1?' seguidas':' seguida'):'sem vitória ainda'}${t.length<N?` · ${N-t.length>1?'faltam':'falta'} ${N-t.length}`:''}</p><ul class="list">${t.map(id=>`<li><span>${nm(id)}</span><span class="stars">${stars(P(id).l)}</span></li>`).join('')||'<li class="empty">vazio</li>'}</ul></div>`}
+function teamCard(s){const t=s==='a'?S.A:S.B,N=S.per;return`<div class="card ${s}"><h3>${SIDE[s]}</h3><p><span class="lvt">Nível ${avg(t)} · </span>${S.st[s]?S.st[s]+(S.st[s]>1?' seguidas':' seguida'):'sem vitória ainda'}${t.length<N&&S.Q.length?` · ${N-t.length>1?'faltam':'falta'} ${N-t.length}`:''}</p><ul class="list">${t.map(id=>`<li><span>${nm(id)}</span><span class="stars">${stars(P(id).l)}</span></li>`).join('')||'<li class="empty">vazio</li>'}</ul></div>`}
 function openDrawn(){
-  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>Entre os ${S.A.length+S.B.length} primeiros da lista. ${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila.</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
+  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${S.Q.length?`Entre os ${S.A.length+S.B.length} primeiros da lista. ${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila.`:`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
   <div class="teams" style="margin-bottom:12px">${teamCard('a')}${teamCard('b')}</div>
   <div class="grid2"><button class="btn" data-act="draw">Sortear de novo</button><button class="btn dark" data-act="tab:jogo">Bora jogar</button></div>`);
 }
 function openFinish(p){
-  const hi=Math.max(p.sa,p.sb),lo=Math.min(p.sa,p.sb);
+  const res=placar(Math.max(p.sa,p.sb),Math.min(p.sa,p.sb),p.u),titulo=`${SIDE[p.w]} venceu ${res}`;
+  if(p.noq)return openSheet('Fim de partida',`<h3>${titulo}</h3><p>Todo mundo está jogando. Como vai ser a próxima?</p>
+  <div class="grid2"><button class="btn" data-act="finmix">Misturar times</button><button class="btn dark" data-act="finok">Revanche</button></div>
+  <button class="btn" style="width:100%;margin-top:8px" data-act="close">Voltar sem salvar</button>`);
   const rows=p.both?`<div class="rr"><b>Campeão</b><span><span class="tag ${p.w}">${SIDE[p.w]}</span> chegou a ${S.max} vitórias seguidas: os dois times saem.</span></div>
     <div class="rr"><b>Novo ${SIDE.a}</b><span>${names(p.A)}</span></div><div class="rr"><b>Novo ${SIDE.b}</b><span>${names(p.B)}</span></div>`
     :`<div class="rr"><b>Fica</b><span><span class="tag ${p.w}">${SIDE[p.w]}</span> ${p.streak}ª vitória seguida</span></div>
     <div class="rr"><b>Saem</b><span>${names(p.out)}</span></div><div class="rr"><b>Entram</b><span>${names(p.inn)}</span></div>
     ${p.back.length?`<div class="rr"><b>Continuam</b><span>${names(p.back)} <small>(sorteio do ${SIDE[p.l]})</small></span></div>`:''}`;
-  openSheet('Fim de partida',`<h3>${SIDE[p.w]} venceu ${hi} × ${lo}</h3><p>Confira o rodízio antes da próxima partida.</p><div class="rot2">${rows}<div class="rr"><b>Fila</b><span>${names(p.Q)}</span></div></div>
+  openSheet('Fim de partida',`<h3>${titulo}</h3><p>Confira o rodízio antes da próxima partida.</p><div class="rot2">${rows}<div class="rr"><b>Fila</b><span>${names(p.Q)}</span></div></div>
   <div class="grid2"><button class="btn" data-act="close">Voltar ao jogo</button><button class="btn dark" data-act="finok">Confirmar rodízio</button></div>`);
 }
+
+/* anotar o placar no fim: sets no vôlei e futevôlei, pontos ou gols nos outros */
+const temSets=()=>S.sp==='volei'||S.sp==='futevolei';
+const porSets=()=>temSets()&&!sc('a')&&!sc('b');
+let draft=null;
+function openScore(){
+  if(!draft)draft={u:porSets()?'set':'',a:sc('a'),b:sc('b')};
+  const row=k=>`<div class="srow"><span class="tag ${k}">${SIDE[k]}</span><span class="step"><button data-act="sst:${k}:-1" aria-label="Menos um para o ${SIDE[k]}">−</button><input id="sc-${k}" inputmode="numeric" maxlength="3" value="${draft[k]}" aria-label="Placar do ${SIDE[k]}"><button data-act="sst:${k}:1" aria-label="Mais um para o ${SIDE[k]}">+</button></span></div>`;
+  const unit=draft.u==='set'?'sets':sp().unit;
+  openSheet('Placar da partida',`<h3>Placar da partida</h3><p>Coloque quantos ${unit} cada time fez.</p>
+  ${temSets()?`<div class="seg" style="margin-bottom:12px"><button class="${draft.u==='set'?'on':''}" data-act="su:set">Sets</button><button class="${draft.u==='set'?'':'on'}" data-act="su:pt">Pontos</button></div>`:''}
+  ${row('a')}${row('b')}
+  <div class="grid2" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn dark" id="sc-ok" data-act="sok"></button></div>`);
+  scoreLabel();
+}
+function scoreLabel(){
+  const ok=$('sc-ok'),{a,b,u}=draft;ok.disabled=a===b;
+  ok.textContent=a===b?(a?'Empate não vale':'Salvar'):`Salvar: ${SIDE[a>b?'a':'b']} ${placar(Math.max(a,b),Math.min(a,b),u)}`;
+}
+function setDraft(k,v){draft[k]=Math.min(999,Math.max(0,v|0));$('sc-'+k).value=draft[k];scoreLabel()}
 
 /* agenda */
 const DOW=['dom','seg','ter','qua','qui','sex','sáb'],DOWL=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -718,6 +761,12 @@ document.addEventListener('click',ev=>{
     case'st':addStat(+x,y,+z);return;
     case'undo':S.ev.pop();break;
     case'fin':finish(x);return;
+    case'score':draft=null;openScore();return;
+    case'su':draft={u:x==='set'?'set':'',a:0,b:0};openScore();return;
+    case'sst':setDraft(x,draft[x]+ +y);return;
+    case'sok':{const{a,b,u}=draft;if(a===b)return;plan=makePlan(a>b?'a':'b');Object.assign(plan,{sa:a,sb:b,u});openFinish(plan);return}
+    case'finmix':closeSheet();if(plan){const antes=[...plan.A];[plan.A,plan.B]=mixTeams([...plan.A,...plan.B],antes);plan.st={a:0,b:0};plan.msg='Times misturados. Bora pra próxima.';applyPlan(plan);plan=null}break;
+    case'size':setSize(+x);break;
     case'toast':S.toast='';break;
     case'clk':{const c=S.clk;if(c.run){c.left=clockLeft();c.run=false}else{c.at=Date.now();c.run=true}break}
     case'clkr':S.clk={left:durS(),run:false,at:0};break;
@@ -726,7 +775,7 @@ document.addEventListener('click',ev=>{
     case'draw':{const[p,q]=balance(S.present.slice(0,2*N),N);S.A=p;S.B=q;S.Q=S.present.slice(2*N);S.st={a:0,b:0};newMatch();S.toast='';closeSheet();save();render();openDrawn();return}
     case'fill':['A','B'].forEach(k=>{while(S[k].length<N&&S.Q.length)S[k].push(S.Q.shift())});break;
     case'rule':S.rule=x;break;
-    case'per':S.per=Math.min(11,Math.max(1,N+ +x));break;
+    case'per':setSize(N+ +x);break;
     case'max':S.max=Math.min(9,Math.max(0,S.max+ +x));break;
     case'tgt':S.tgt[S.sp]=Math.max(0,S.tgt[S.sp]+ +x);break;
     case'sf':S.sf=x;break;
@@ -768,6 +817,7 @@ document.addEventListener('submit',ev=>{
   else{const nid=S.nid++;S.players.push({id:nid,n,l,p:pos,mok:true,furos:0,...ex});S.toast=`${esc(n)} entrou na lista e está presente hoje.`;togglePres(nid)}
 });
 document.addEventListener('input',ev=>{
+  const m=/^sc-([ab])$/.exec(ev.target.id);if(m){setDraft(m[1],parseInt(ev.target.value.replace(/\D/g,''),10)||0);return}
   if(ev.target.id==='ef-date'){const d=ev.target.value.replace(/\D/g,'').slice(0,8);ev.target.value=d.length>4?d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4):d.length>2?d.slice(0,2)+'/'+d.slice(2):d}
 });
 document.addEventListener('change',ev=>{if(ev.target.id==='ef-rep')$('evf').dataset.rep=ev.target.value;if(ev.target.id==='ef-pay')$('evf').dataset.pay=ev.target.value});
