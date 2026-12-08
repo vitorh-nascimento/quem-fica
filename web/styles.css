@@ -219,3 +219,10 @@ body.member .adm{display:none}
 
 .linkb{display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;color:inherit}
 body.member .stars,body.member .lv,body.member .lvt,body.member .notes{display:none}
+/* quem só joga: some o que não dá pra usar */
+.simple li{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--line)}
+.simple small{color:var(--mute)}
+body.member .pts,body.member .clock .btn,body.member .win .btn,body.member .win span,body.member .board~.row,
+body.member [data-act="undo"],body.member .court~h2 small,body.member h2 small.how,
+body.member .set .step button,body.member .set .seg button:not(.on),body.member [data-act="pairnew"],body.member .pairs .btn{display:none}
+body.member .court .pl,body.member .pchip,body.member .set .seg{pointer-events:none}

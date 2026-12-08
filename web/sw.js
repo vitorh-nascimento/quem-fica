@@ -1,7 +1,7 @@
 /* Quem Fica: funciona sem internet.
    Arquivos do app vêm do cache na hora e são atualizados em segundo plano
    (stale-while-revalidate). Ao mudar a lista abaixo, suba VERSION. */
-const VERSION = 'qf-v5';
+const VERSION = 'qf-v6';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/cloud.js', '/firebase-config.js', '/manifest.webmanifest',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',

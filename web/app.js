@@ -198,21 +198,21 @@ function vJogo(){
   <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
   ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><span>Confirme pra girar o rodízio: perdedor sai, fila entra.</span><button class="btn" data-act="fin:${w}">Confirmar e próxima partida</button></div>`:
   `<div class="row"><button class="btn" data-act="fin:a">${SIDE.a} venceu</button><button class="btn" data-act="fin:b">${SIDE.b} venceu</button></div>`}
-  <h2>Em quadra <small>toque no nome pra anotar jogadas</small></h2>
+  <h2>Em quadra <small class="adm">toque no nome pra anotar jogadas</small></h2>
   <div class="court">${team('a')}${team('b')}</div>
   <h2>Lances <small>${cur.length?`<button class="btn sm" data-act="undo">Desfazer último</button>`:''}</small></h2>
-  <ul class="list feed">${cur.slice(-6).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${statN(e.k)}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${e.t}</span></li>`).join('')||'<li class="empty">Nenhum lance ainda. Toque em +1 pra começar.</li>'}</ul>`;
+  <ul class="list feed">${cur.slice(-6).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${statN(e.k)}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${e.t}</span></li>`).join('')||'<li class="empty">Nenhum lance ainda. '+(member()?'':'Toque em +1 pra começar.')+'</li>'}</ul>`;
 }
 function vTimes(){
   const N=S.per,today_=S.h.filter(h=>h.d===today()&&h.sp===S.sp);
   const card=teamCard;
   const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Quem perde sai, e o próximo time é sorteado entre quem está esperando.`;
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}<div class="teams">${card('a')}${card('b')}</div>
-  ${S.present.length?'':'<p class="explain" style="margin-top:10px">Pra montar os times, marque primeiro quem chegou na aba Galera.</p>'}
+  ${S.present.length?'':'<p class="explain adm" style="margin-top:10px">Pra montar os times, marque primeiro quem chegou na aba Galera.</p>'}
   <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button><button class="btn" data-act="fill">Completar com a fila</button></div>
   <h2>Fila <small>${S.Q.length} esperando</small></h2>
   <ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}${i===0?' <span class="tag q">próximo time</span>':''}</span><span class="stars">${stars(P(id).l)}</span></li>`).join('')||'<li class="empty">Ninguém na fila. Se o perdedor tiver que sair, ele volta direto.</li>'}</ul>
-  <h2>Regras <small><button class="btn sm" data-act="tab:regras">Mudar regras</button></small></h2>
+  <h2>Regras <small><button class="btn sm" data-act="tab:regras">${member()?'Ver regras':'Mudar regras'}</button></small></h2>
   <p class="explain">${expl} Times de ${N}; ${S.max?`no máximo ${S.max} vitórias seguidas`:'sem limite de vitórias seguidas'}.</p>
   <h2>Partidas de hoje <small>${today_.length} jogadas</small></h2>
   <ul class="list feed">${today_.map((h,i)=>`<li><span>${today_.length-i}. <span class="tag a">${SIDE.a}</span> ${h.sa} × ${h.sb} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]}</span></li>`).join('')||'<li class="empty">Nenhuma partida encerrada hoje.</li>'}</ul>`;
@@ -268,6 +268,13 @@ function vGalera(){
   const pres=S.present.map(P),abs=S.players.filter(p=>!S.present.includes(p.id)).sort(byName);
   const where=id=>{const s=sideOf(id);if(s)return`<span class="tag ${s}">${SIDE[s]}</span>`;const q=S.Q.indexOf(id);return q>=0?`<span class="tag q">fila ${q+1}º</span>`:''};
   const row=p=>{const on=S.present.includes(p.id),ord=S.present.indexOf(p.id)+1;return`<li><button class="check ${on?'on':''}" data-act="pres:${p.id}" aria-pressed="${on}" aria-label="${on?'Marcar ausente':'Marcar presente'}: ${esc(p.n)}">${on?ord+'º':''}</button><button class="nm" data-act="editp:${p.id}">${esc(p.n)} ${on?where(p.id):''}<small>${esc(p.p||'Sem posição')}${p.fx?' · fixo':''}${p.mensal?' · mensalista':''}${furosOf(p.id)?` · <span class="furo">${furosOf(p.id)} falta${furosOf(p.id)>1?'s':''}</span>`:''} · editar</small></button><span class="lv" aria-label="Nível">${[1,2,3,4,5].map(n=>`<button class="${n<=p.l?'on':''}" data-act="lvl:${p.id}:${n}" aria-label="Nível ${n}">★</button>`).join('')}</span></li>`};
+  if(member()){
+    const me=QF().myPid(),here=p=>S.present.includes(p.id);
+    const li=p=>`<li><span>${esc(p.n)}${p.id===me?' (você)':''} ${here(p)?where(p.id):''}</span>${here(p)?'<small>chegou</small>':''}</li>`;
+    return `${S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}${vGrupo()}
+    <h2>Jogadores <small>${S.players.length}</small></h2>
+    <ul class="list simple">${[...pres,...abs].map(li).join('')||'<li class="empty">Quem organiza ainda não cadastrou ninguém.</li>'}</ul>`;
+  }
   return `${S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}${ready()?vGrupo()+'<h2>Jogadores</h2>':''}<button class="btn dark adm" style="width:100%" data-act="newp">+ Novo jogador</button>
   <h2>Presentes hoje <small>${pres.length} de ${S.players.length} · ordem de chegada</small></h2>
   <p class="explain adm">Toque no quadrado de quem chegou. As estrelas são o nível de cada um e ajudam a montar times parelhos.</p>
@@ -548,7 +555,7 @@ function vAgenda(){
     <div class="rulesbox"><span>${deadlineTxt(e)}. Depois disso conta como falta.</span><span>Mínimo de ${e.min} pra acontecer: se não bater até ${Math.max(e.prazo,1)}h antes, melhor desmarcar e avisar o grupo.</span>${e.pay==='mensal'?'<span>Quando lota, mensalista tem prioridade na vaga.</span>':''}</div>
     <button class="btn dark adm" style="width:100%;margin-top:10px" data-act="evstart:${e.id}">Fazer a chamada e começar o jogo</button>
     <h2>Confirmados <small>${e.conf.length}</small></h2>
-    <p class="explain" style="margin-bottom:6px">A ordem de confirmação vira a ordem da fila no dia.${e.pay==='free'?'':' Organizador toca no status pra confirmar o pagamento.'}</p>${lst(e.conf,1,e.pay!=='free')}
+    <p class="explain" style="margin-bottom:6px">A ordem de confirmação vira a ordem da fila no dia.${e.pay==='free'||!admin()?'':' Toque no status pra confirmar o pagamento.'}</p>${lst(e.conf,1,e.pay!=='free')}
     <h2>Lista de espera <small>${e.wait.length}</small></h2>${lst(e.wait,1)}
     <h2>Não vão <small>${e.no.length}</small></h2>${lst(e.no,0)}
     <button class="btn adm" style="width:100%;margin-top:24px" data-act="evdel:${e.id}">Excluir este jogo</button>`;
@@ -557,7 +564,7 @@ function vAgenda(){
   const all=[...S.evs].sort((a,b)=>nextDate(a)-nextDate(b)),evs=all.filter(e=>e.rep||nextDate(e)>=t0),past=all.filter(e=>!e.rep&&nextDate(e)<t0).reverse();
   return`${installNote()}${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   <h2 style="margin-top:0">Próximos jogos <small><button class="btn sm dark adm" data-act="evnew">+ Novo jogo</button></small></h2>
-  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Galera, depois crie o primeiro jogo aqui.'+(cloud?'':' Quer ver como fica? Galera › Carregar exemplo.')+'</span></div>')}</div>
+  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Galera, depois crie o primeiro jogo aqui.'+(cloud?'':' Quer ver como fica? Galera › Carregar exemplo.')+'</span></div>')}</div>
   ${past.length?`<h2>Já rolaram <small>${past.length}</small></h2><div class="list past" style="display:grid;gap:10px">${past.map(e=>ecard(e,false)).join('')}</div>`:''}
   <p class="explain" style="margin-top:12px">${!cloud?'Sem conta, você marca quem vai. Entrando com o Google (Galera › Conta), cada um confirma pelo próprio celular.':member()?'Toque em Vou ou Não vou. Quem organiza vê na hora.':'Quem entrou pelo link confirma sozinho. Você também pode marcar por qualquer um.'}</p>`;
 }
