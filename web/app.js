@@ -548,7 +548,7 @@ function openEvForm(){
     <label class="w">Endereço<input id="ef-addr" maxlength="90" placeholder="Rua, número, bairro ou ponto de referência" autocomplete="street-address"></label>
     <label>Começa${tsel('ef-t','19:00')}</label>
     <label>Termina${tsel('ef-f','21:00')}</label>
-    <label>Vagas<input id="ef-v" type="number" min="2" max="60" value="12" inputmode="numeric"></label>
+    <label>Limite de vagas <small>(vazio = sem limite)</small><input id="ef-v" type="number" min="2" max="99" placeholder="Sem limite" inputmode="numeric"></label>
     <label>Mínimo pra acontecer<input id="ef-min" type="number" min="2" max="60" value="8" inputmode="numeric"></label>
     <label class="w">Cobrança<select id="ef-pay"><option value="free">Sem custo (quadra pública ou já paga)</option><option value="per">Por jogo, cada um paga</option><option value="mensal">Mensalistas + avulsos</option></select></label>
     <label class="cpay">Avulso (R$)<input id="ef-val" inputmode="decimal" value="15,00"></label>
@@ -572,9 +572,9 @@ function openInvite(e){
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Fechar</button>`);
 }
 function openCheckin(e){
-  const came=e.conf.filter(x=>!ciOff.includes(x));
-  openSheet('Chamada',`<h3>Chamada na quadra</h3><p>Toque em quem disse que vinha e não apareceu. Fica anotado como falta.</p>
-  <ul class="list ci">${e.conf.map((id,i)=>{const off=ciOff.includes(id);return`<li><button class="cib ${off?'off':''}" data-act="ci:${e.id}:${id}"><b>${i+1}</b><span>${nm(id)}</span><em>${off?'Faltou':'Chegou'}</em></button></li>`}).join('')}</ul>
+  const todos=[...e.conf,...e.wait],came=todos.filter(x=>!ciOff.includes(x));
+  openSheet('Chamada',`<h3>Chamada na quadra</h3><p>Toque em quem disse que vinha e não apareceu: fica anotado como falta.${e.wait.length?' Quem estava na espera e veio, toque pra marcar como “Chegou”.':''}</p>
+  <ul class="list ci">${todos.map((id,i)=>{const off=ciOff.includes(id),esp=e.wait.includes(id);return`<li><button class="cib ${off?'off':''}" data-act="ci:${e.id}:${id}"><b>${i+1}</b><span>${nm(id)}${esp?' <small>(na espera)</small>':''}</span><em>${off?(esp?'Não veio':'Faltou'):'Chegou'}</em></button></li>`}).join('')}</ul>
   <div class="grid2" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn dark" data-act="ciok:${e.id}">Começar com ${came.length}</button></div>`);
 }
 function openPair(){
@@ -588,7 +588,7 @@ function markState(e,id){return e.conf.includes(id)?'vai':e.wait.includes(id)?'e
 function openMark(e){
   sheetRefresh=()=>{const e2=evById(e.id);if(e2&&sheet.classList.contains('on')){derive(e2);openMark(e2)}};
   const lab={vai:'Vai',espera:'Na espera',nao:'Não vai','':'Sem resposta'},keep=sheet.firstElementChild?sheet.firstElementChild.scrollTop:0;
-  openSheet('Marcar presença',`<h3>Quem vai no ${esc(e.n)}?</h3><p>Toque pra alternar entre vai, não vai e sem resposta. Lotou? Vai pra espera. ${e.conf.length} de ${e.vagas} confirmados.</p>
+  openSheet('Marcar presença',`<h3>Quem vai no ${esc(e.n)}?</h3><p>Toque pra alternar entre vai, não vai e sem resposta. ${e.vagas>0?`Lotou? Vai pra espera. ${e.conf.length} de ${e.vagas} confirmados.`:`${e.conf.length} confirmados, sem limite de vagas.`}</p>
   <form class="evf" id="vf" style="margin-bottom:10px"><input type="hidden" id="vf-e" value="${e.id}"><label class="w">Visitante (quem não é do grupo)<input id="vf-n" maxlength="24" placeholder="Nome do visitante" autocomplete="off"></label><div class="acts"><button class="btn lime" type="submit">Adicionar visitante</button></div></form>
   ${S.players.length?`<ul class="list ci">${[...S.players].filter(p=>!isV(p)||p.vev===e.id).sort(byName).map(p=>{const st=markState(e,p.id);return`<li><button class="mk ${st}" data-act="mk:${e.id}:${p.id}"><span>${esc(p.n)}</span><em>${lab[st]}</em></button></li>`}).join('')}</ul>`:'<p class="empty">Cadastre a galera na aba Galera primeiro.</p>'}
   <button class="btn dark" style="width:100%;margin-top:12px" data-act="close">Pronto</button>`);
@@ -706,8 +706,9 @@ function presOf(e){return (S.pres&&S.pres[occ(e)])||{}}
 function derive(e){
   const L=Object.entries(presOf(e)).map(([pid,v])=>({pid:+pid,s:v.s,at:v.at||0})).filter(x=>S.players.some(p=>p.id===x.pid)).sort((a,b)=>a.at-b.at);
   const vai=L.filter(x=>x.s==='vai').map(x=>x.pid);
-  let conf=vai.slice(0,e.vagas);
-  if(e.pay==='mensal'&&vai.length>e.vagas){const keep=new Set([...vai.filter(id=>P(id).mensal),...vai.filter(id=>!P(id).mensal)].slice(0,e.vagas));conf=vai.filter(id=>keep.has(id))}
+  const lim=e.vagas>0?e.vagas:1e9;
+  let conf=vai.slice(0,lim);
+  if(e.pay==='mensal'&&vai.length>lim){const keep=new Set([...vai.filter(id=>P(id).mensal),...vai.filter(id=>!P(id).mensal)].slice(0,lim));conf=vai.filter(id=>keep.has(id))}
   e.conf=conf;e.wait=vai.filter(id=>!conf.includes(id));e.no=L.filter(x=>x.s==='nao').map(x=>x.pid);
 }
 function setPres(e,pid,st,late){
@@ -720,21 +721,21 @@ function setPres(e,pid,st,late){
 function furosOf(pid){let n=P(pid).furos||0;for(const k in (S.pres||{})){const v=S.pres[k][pid];if(v&&v.late)n++}return n}
 function gcal(e){
   const d=nextDate(e),ds=ymd(d).replace(/-/g,''),tt=x=>x.replace(':','')+'00';
-  const q=new URLSearchParams({action:'TEMPLATE',text:e.n,dates:`${ds}T${tt(e.t)}/${ds}T${tt(e.f)}`,location:fullAddr(e).replace(' · ',', '),details:`${SP[e.sp].n} · ${e.vagas} vagas${e.val?' · '+brl(e.val)+' por pessoa':''}. Confirme presença no Quem Fica.`});
+  const q=new URLSearchParams({action:'TEMPLATE',text:e.n,dates:`${ds}T${tt(e.t)}/${ds}T${tt(e.f)}`,location:fullAddr(e).replace(' · ',', '),details:`${SP[e.sp].n}${e.vagas>0?' · '+e.vagas+' vagas':''}${e.val?' · '+brl(e.val)+' por pessoa':''}. Confirme presença no Quem Fica.`});
   if(e.rep)q.set('recur','RRULE:FREQ=WEEKLY');
   return'https://calendar.google.com/calendar/render?'+q.toString();
 }
-function inviteTxt(e){return`Bora pro ${e.n}! ${whenTxt(e)}, ${e.loc}${e.addr?' ('+e.addr+')':''}. ${e.vagas-e.conf.length>0?'Faltam '+(e.vagas-e.conf.length)+' vagas':'Lotado, entra na lista de espera'}. ${e.pay==='free'?'Sem custo.':payTxt(e)+'.'} ${deadlineTxt(e)}. ${inGroup&&ready()?'Confirme no app: '+QF().inviteUrl()+'&j='+e.id:'Responde aqui se vai!'}`}
+function inviteTxt(e){return`Bora pro ${e.n}! ${whenTxt(e)}, ${e.loc}${e.addr?' ('+e.addr+')':''}. ${e.vagas>0?(e.vagas-e.conf.length>0?'Faltam '+(e.vagas-e.conf.length)+' vagas':'Lotado, entra na lista de espera'):(e.conf.length?'Já tem '+e.conf.length+' confirmados, vem também':'Bora confirmar')}. ${e.pay==='free'?'Sem custo.':payTxt(e)+'.'} ${deadlineTxt(e)}. ${inGroup&&ready()?'Confirme no app: '+QF().inviteUrl()+'&j='+e.id:'Responde aqui se vai!'}`}
 function meRow(e){
   const pid=QF().myPid();if(!pid)return`<button class="btn" data-act="pickme">Entrar na lista pra confirmar</button>`;
   const st=markState(e,pid);
   return`<div class="evb"><button class="btn ${st==='vai'||st==='espera'?'lime':''}" data-act="me:${e.id}:vai">${st==='vai'?'Vou ✓':st==='espera'?'Na espera':'Vou'}</button><button class="btn ${st==='nao'?'dark':''}" data-act="me:${e.id}:nao">${st==='nao'?'Não vou ✓':'Não vou'}</button></div>`;
 }
 function ecard(e,open){
-  const d=nextDate(e),c=e.conf.length,pct=Math.min(100,c/e.vagas*100);
+  const d=nextDate(e),c=e.conf.length,pct=Math.min(100,c/(e.vagas>0?e.vagas:Math.max(e.min,c,1))*100);
   return`<div class="ecard"><button class="ehead" ${open?'':`data-act="evo:${e.id}"`}><span class="evd"><b>${DOW[d.getDay()].toUpperCase()}</b>${d.getDate()}</span><span><b>${esc(e.n)}</b><small>${esc(whenTxt(e))} · ${esc(e.loc)}</small></span><span class="tag q">${SP[e.sp].n}</span></button>
   <div class="evbar"><i style="width:${pct.toFixed(0)}%"></i></div>
-  <div class="evv"><span>${c} de ${e.vagas} confirmados</span><span class="${c<e.min?'warnt':'okt'}">${c<e.min?`faltam ${e.min-c} pro mínimo`:'jogo garantido'}</span></div>
+  <div class="evv"><span>${e.vagas>0?`${c} de ${e.vagas} confirmados`:`${c} confirmados`}</span><span class="${c<e.min?'warnt':'okt'}">${c<e.min?`faltam ${e.min-c} pro mínimo`:'jogo garantido'}</span></div>
   ${e.pay==='free'?'':`<div class="evv"><span>${payTxt(e)}</span><span>${e.conf.filter(x=>settled(e,x)).length} de ${c} pagos</span></div>`}
   ${ready()?meRow(e):''}${member()?'':`<div class="evb"><button class="btn" data-act="mark:${e.id}">${ready()?'Marcar por alguém':'Marcar presença'}</button><button class="btn" data-act="evinv:${e.id}">Convidar a galera</button></div>`}
   ${e.wait.length?`<small class="evw">${e.wait.length} na lista de espera</small>`:''}</div>`;
@@ -859,7 +860,7 @@ document.addEventListener('click',ev=>{
     case'evdelok':closeSheet();S.evs=S.evs.filter(e=>e.id!==x);for(const k in (S.pres||{}))if(k.startsWith(x+'@'))delete S.pres[k];S.evOpen=null;break;
     case'paytog':{const e=evById(x),id=+y;if(!e)break;const st=payOf(e,id);if(!st)break;if(st[0]==='atraso')P(id).mok=true;else if(st[0]!=='mensal'){e.paid=e.paid||{};e.paid[id]=st[0]==='ok'?'':'ok'}break}
     case'ci':{const e=evById(x),id=+y;ciOff=ciOff.includes(id)?ciOff.filter(v=>v!==id):[...ciOff,id];if(e)openCheckin(e);return}
-    case'ciok':{closeSheet();const e=evById(x);if(e)startEv(e,e.conf.filter(v=>!ciOff.includes(v)));ciOff=[];break}
+    case'ciok':{closeSheet();const e=evById(x);if(e)startEv(e,[...e.conf,...e.wait].filter(v=>!ciOff.includes(v)));ciOff=[];break}
     case'mix':S.mix=x==='1';break;
     case'install':if(installEv){installEv.prompt();installEv.userChoice.finally(()=>{installEv=null;render()})}return;
     case'noinstall':S.noInstall=true;break;
@@ -876,7 +877,7 @@ document.addEventListener('click',ev=>{
     case'pairdel':S.pairs.splice(+x,1);break;
     case'evinv':{const e=evById(x);if(e)openInvite(e);return}
     case'evdel':{const e=evById(x);if(e)openConfirm('Excluir jogo?',`“${esc(e.n)}” sai da agenda de todo mundo e as confirmações somem.`,'evdelok:'+x,'Excluir');return}
-    case'evstart':{const e=evById(x);if(e){ciOff=[];openCheckin(e)}return}
+    case'evstart':{const e=evById(x);if(e){ciOff=[...e.wait];openCheckin(e)}return}
     case'sport':if(S.sp!==x){S.sp=x;newMatch();S.stat=SP[x].stats[0][0]}break;
     case'add':addScore(x,+y);return;
     case'minus':{const l=S.ev.filter(e=>e.m===S.m&&e.sc&&e.side===x).pop();if(l)S.ev=S.ev.filter(e=>e!==l);break}
@@ -932,7 +933,7 @@ document.addEventListener('submit',ev=>{
   if(ev.target.id==='evf'){
     ev.preventDefault();const g=id=>$(id).value.trim(),rep=g('ef-rep')==='sem';
     const di=$('ef-date');if(!rep&&!parseDMY(di.value)){di.setCustomValidity('Data no formato dd/mm/aaaa');di.reportValidity();di.addEventListener('input',()=>di.setCustomValidity(''),{once:true});return}
-    const e={id:'e'+Date.now(),n:g('ef-n')||'Jogo',sp:g('ef-sp'),rep,dow:+g('ef-dow'),date:parseDMY(g('ef-date'))||today(),t:g('ef-t')||'19:00',f:g('ef-f')||'21:00',loc:g('ef-loc')||'Quadra',addr:g('ef-addr'),vagas:Math.max(2,+g('ef-v')||12),pay:g('ef-pay'),val:parseMoney(g('ef-val')),mval:parseMoney(g('ef-mval')),prazo:+g('ef-prazo'),min:Math.max(2,+g('ef-min')||8),paid:{}};
+    const e={id:'e'+Date.now(),n:g('ef-n')||'Jogo',sp:g('ef-sp'),rep,dow:+g('ef-dow'),date:parseDMY(g('ef-date'))||today(),t:g('ef-t')||'19:00',f:g('ef-f')||'21:00',loc:g('ef-loc')||'Quadra',addr:g('ef-addr'),vagas:+g('ef-v')>0?Math.max(2,+g('ef-v')):0,pay:g('ef-pay'),val:parseMoney(g('ef-val')),mval:parseMoney(g('ef-mval')),prazo:+g('ef-prazo'),min:Math.max(2,+g('ef-min')||8),paid:{}};
     if(e.pay==='free')e.val=0;
     const gid=inGroup&&$('ef-grupo')?$('ef-grupo').value:'';
     if(gid&&gid!==QF().gid){ // jogo em outro grupo meu: grava lá e abre aquele grupo
@@ -977,7 +978,7 @@ function start(){
 function migrate(){
   S.toast='';
   if(!S.evs){S.evs=[];S.evOpen=null}
-  S.evs.forEach(e=>{if(e.addr===undefined)e.addr='';if(!e.pay){e.pay=e.val?'per':'free';e.mval=e.mval||0;e.prazo=e.prazo??6;e.min=e.min||Math.min(8,e.vagas);e.paid=e.paid||{}}});
+  S.evs.forEach(e=>{if(e.addr===undefined)e.addr='';if(!e.pay){e.pay=e.val?'per':'free';e.mval=e.mval||0;e.prazo=e.prazo??6;e.min=e.min||Math.min(8,e.vagas||8);e.paid=e.paid||{}}});
   if(!S.pairs)S.pairs=[];if(S.mix===undefined)S.mix=false;
   if(!S.dur)S.dur={volei:0,futebol:10,basquete:0,futevolei:0};if(!S.by2)S.by2={volei:true,futebol:false,basquete:false,futevolei:true};if(!S.house)S.house={};
   S.players.forEach(p=>{if(p.furos===undefined){p.furos=0;p.mok=true}});
