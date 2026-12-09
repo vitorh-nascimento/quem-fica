@@ -6,6 +6,7 @@ rules_version = '2';
 // - grupos/{gid}: membros leem; organizadores (admins) escrevem; dono não pode ser tirado.
 //   Membro comum só mexe no próprio perfil e pode se acrescentar à lista de jogadores uma vez. Quem tem o convite entra se mandar o token certo.
 //   Visitante (entrou só pra um jogo) se acrescenta à lista marcado como visitante.
+//   Qualquer membro (menos visitante) cria jogo novo; mexer nos jogos que já existem é do organizador.
 //   Quem pega o placar ("marcador") grava só os campos da partida em andamento.
 // - grupos/{gid}/dias: lances e partidas; escreve o organizador ou quem está marcando o placar.
 // - grupos/{gid}/presencas/{ocorrência}: organizador escreve de todos; membro só a resposta do próprio jogador.
@@ -48,6 +49,26 @@ service cloud.firestore {
         && request.resource.data.perfis[eu].pid == novo.id;
     }
 
+    // qualquer pessoa do grupo (menos visitante) cria um jogo novo, no fim da lista e marcado como dela
+    function criaJogo() {
+      let antes = resource.data.dados;
+      let depois = request.resource.data.dados;
+      let eu = request.auth.uid;
+      let velhos = antes.get('evs', []);
+      let novo = depois.evs[velhos.size()];
+      return eu in resource.data.membros
+        && resource.data.perfis[eu].get('visitante', false) != true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dados'])
+        && depois.diff(antes).affectedKeys().hasOnly(['evs'])
+        && depois.evs == velhos.concat([novo])
+        && novo.by == eu
+        && novo.keys().hasOnly(['id', 'n', 'sp', 'rep', 'dow', 'date', 't', 'f', 'loc', 'addr', 'vagas', 'pay', 'val', 'mval', 'prazo', 'min', 'paid', 'by'])
+        && novo.id is string && novo.id.size() <= 40
+        && novo.n is string && novo.n.size() <= 40
+        && novo.loc is string && novo.loc.size() <= 48
+        && novo.addr is string && novo.addr.size() <= 100;
+    }
+
     match /usuarios/{uid} {
       allow read, write: if signed() && request.auth.uid == uid;
     }
@@ -83,6 +104,8 @@ service cloud.firestore {
           && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
         // membro se acrescentando à lista de jogadores
         || entraNaLista()
+        // membro criando um jogo novo
+        || criaJogo()
         // membro pegando o placar pra marcar
         || (request.auth.uid in resource.data.membros
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marcador', 'marcadorEm'])

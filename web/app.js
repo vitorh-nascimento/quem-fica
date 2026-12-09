@@ -537,7 +537,7 @@ function openSheet(label,html){sheet.innerHTML=`<div role="dialog" aria-modal="t
 const names=ids=>ids.length?ids.map(nm).join(', '):'ninguém';
 function openEvForm(){
   openSheet('Novo jogo',`<h3>Novo jogo</h3><p>Fixo toda semana ou avulso. Depois é só marcar quem vai.</p><form class="evf" id="evf" data-rep="sem" data-pay="free">
-    ${inGroup?`<label class="w">Grupo<select id="ef-grupo"><option value="${esc(QF().gid)}">${esc(QF().group.nome)}</option></select></label>
+    ${inGroup&&member()?`<p class="explain w">${convTxt(QF().group.nome,QF().group.membros.length)}</p>`:inGroup?`<label class="w">Grupo<select id="ef-grupo"><option value="${esc(QF().gid)}">${esc(QF().group.nome)}</option></select></label>
     <p class="explain w" id="ef-conv">${convTxt(QF().group.nome,QF().group.membros.length)}</p>`:'<p class="explain w">Esse jogo fica só neste aparelho. Pra convidar todo mundo de uma vez, crie um grupo em Galera › Grupo e backup.</p>'}
     <label class="w">Nome<input id="ef-n" required maxlength="32" placeholder="Ex.: Vôlei de terça"></label>
     <label>Esporte<select id="ef-sp">${Object.entries(SP).map(([k,v])=>`<option value="${k}" ${k===S.sp?'selected':''}>${v.n}</option>`).join('')}</select></label>
@@ -555,7 +555,7 @@ function openEvForm(){
     <label class="cmen">Mensalidade (R$)<input id="ef-mval" inputmode="decimal" value="60,00"></label>
     <label>Desistir até<select id="ef-prazo"><option value="0">A hora do jogo</option><option value="2">2h antes</option><option value="6" selected>6h antes</option><option value="24">1 dia antes</option></select></label>
     <div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn lime" type="submit">Criar jogo</button></div></form>`);
-  if(inGroup)fillGroups();
+  if(inGroup&&!member())fillGroups();
 }
 const convTxt=(nome,n)=>`Todo mundo do grupo ${esc(nome)} já fica convidado: o jogo aparece na agenda de ${n===1?'1 pessoa':n+' pessoas'}.`;
 let myGroups=[];
@@ -762,7 +762,7 @@ function vAgenda(){
   const t0=new Date();t0.setHours(0,0,0,0);
   const all=S.evs.filter(e=>!visitor()||e.id===QF().myGame()).sort((a,b)=>nextDate(a)-nextDate(b)),evs=all.filter(e=>e.rep||nextDate(e)>=t0),past=all.filter(e=>!e.rep&&nextDate(e)<t0).reverse();
   return`${joinNote()}${installNote()}${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
-  <h2 style="margin-top:0">Próximos jogos <small><button class="btn sm dark adm" data-act="evnew">+ Novo jogo</button>${visitor()?'<button class="btn sm" data-act="nick">Meu nome</button>':''}</small></h2>
+  <h2 style="margin-top:0">Próximos jogos <small>${visitor()?'':'<button class="btn sm dark" data-act="evnew">+ Novo jogo</button>'}${visitor()?'<button class="btn sm" data-act="nick">Meu nome</button>':''}</small></h2>
   <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Galera, depois crie o primeiro jogo aqui.'+(inGroup?'':' Quer ver como fica? Galera › Grupo e backup › Carregar exemplo.')+'</span></div>')}</div>
   ${past.length?`<h2>Já rolaram <small>${past.length}</small></h2><div class="list past" style="display:grid;gap:10px">${past.map(e=>ecard(e,false)).join('')}</div>`:''}`;
 }
@@ -806,7 +806,7 @@ document.addEventListener('click',ev=>{
   const [a,x,y,z]=el.dataset.act.split(':');
   const N=S.per;
   if(ready()&&SCORE.includes(a)&&!canScore()){S.toast=QF().group.marcador?'Outra pessoa está marcando o placar. Toque em “Eu marco” pra assumir.':'Toque em “Eu marco o placar” pra marcar.';closeSheet();render();return}
-  if(member()&&!SCORE.includes(a)&&!'tab evo evback close toast sport sf stat evinv evcopy rshare rcopy install noinstall me pickme pickpid addme nick signin signout uselocal gocloud join nojoin grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
+  if(member()&&!SCORE.includes(a)&&!'evnew tab evo evback close toast sport sf stat evinv evcopy rshare rcopy install noinstall me pickme pickpid addme nick signin signout uselocal gocloud join nojoin grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
   switch(a){
     case'signin':QF().signIn();return;
     case'signout':QF().signOut();return;
@@ -929,7 +929,7 @@ document.addEventListener('submit',ev=>{
     ev.target.querySelector('[type=submit]').disabled=true;QF().createGroup(n,base).catch(e=>{console.error(e);S.toast='Não deu pra criar o grupo. Tente de novo.';render()});return}
   if(ev.target.id==='mf'){ev.preventDefault();const u=$('mf-u').value,pid=+$('mf-p').value||null;closeSheet();QF().linkPid(u,pid);return}
   if(ev.target.id==='nk'){ev.preventDefault();saveNick($('nk-n').value.trim().slice(0,24));return}
-  if(member()){ev.preventDefault();closeSheet();S.toast='Só quem organiza pode mudar isso.';render();return}
+  if(member()&&ev.target.id!=='evf'){ev.preventDefault();closeSheet();S.toast='Só quem organiza pode mudar isso.';render();return}
   if(ev.target.id==='evf'){
     ev.preventDefault();const g=id=>$(id).value.trim(),rep=g('ef-rep')==='sem';
     const di=$('ef-date');if(!rep&&!parseDMY(di.value)){di.setCustomValidity('Data no formato dd/mm/aaaa');di.reportValidity();di.addEventListener('input',()=>di.setCustomValidity(''),{once:true});return}
@@ -940,6 +940,12 @@ document.addEventListener('submit',ev=>{
       const g=myGroups.find(g=>g.gid===gid)||{nome:'escolhido'};ev.target.querySelector('[type=submit]').disabled=true;
       QF().addEventTo(gid,e).then(()=>{closeSheet();S.tab='agenda';S.evOpen=null;S.toast=`Jogo criado no grupo ${esc(g.nome)}. Todo mundo de lá já está convidado.`;askedPick=false;QF().switchGroup(gid)})
         .catch(err=>{console.error(err);closeSheet();S.toast='Não deu pra criar o jogo nesse grupo. Confira a internet e tente de novo.';render()});
+      return;
+    }
+    if(member()){ // quem só joga também cria jogo: entra no fim da lista do grupo
+      e.by=QF().user.uid;ev.target.querySelector('[type=submit]').disabled=true;
+      QF().addEvent(e).then(()=>{closeSheet();S.tab='agenda';S.evOpen=e.id;S.toast='Jogo criado. Mande o convite pra galera.';render()})
+        .catch(err=>{console.error(err);closeSheet();S.toast='Não deu pra criar o jogo. Confira a internet e tente de novo.';render()});
       return;
     }
     S.evs.push(e);closeSheet();S.evOpen=e.id;S.tab='agenda';save();render();return;

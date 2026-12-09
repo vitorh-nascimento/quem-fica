@@ -136,6 +136,7 @@ async function boot() {
   C.listGroups = () => Promise.all((C.grupos || []).map(gid => getDoc(doc(db, 'grupos', gid)).then(s => {
     const g = s.data(); return g && { gid, nome: g.nome, pessoas: (g.membros || []).length, organizo: (g.admins || []).includes(C.user.uid) };
   }).catch(() => null))).then(l => l.filter(Boolean));
+  C.addEvent = ev => C.addEventTo(C.gid, ev);
   C.addEventTo = (gid, ev) => {
     const gref = doc(db, 'grupos', gid);
     return runTransaction(db, async t => {
