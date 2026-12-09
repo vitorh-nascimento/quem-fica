@@ -5,7 +5,9 @@ rules_version = '2';
 // - convites/{token}: qualquer um com o token lê o nome do grupo (o token é o segredo); só organizador cria.
 // - grupos/{gid}: membros leem; organizadores (admins) escrevem; dono não pode ser tirado.
 //   Membro comum só mexe no próprio perfil e pode se acrescentar à lista de jogadores uma vez. Quem tem o convite entra se mandar o token certo.
-// - grupos/{gid}/dias: lances e partidas, só organizador escreve.
+//   Visitante (entrou só pra um jogo) se acrescenta à lista marcado como visitante.
+//   Quem pega o placar ("marcador") grava só os campos da partida em andamento.
+// - grupos/{gid}/dias: lances e partidas; escreve o organizador ou quem está marcando o placar.
 // - grupos/{gid}/presencas/{ocorrência}: organizador escreve de todos; membro só a resposta do próprio jogador.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -13,6 +15,9 @@ service cloud.firestore {
     function grupo(gid) { return get(/databases/$(database)/documents/grupos/$(gid)).data; }
     function isMember(gid) { return signed() && request.auth.uid in grupo(gid).membros; }
     function isAdmin(gid) { return signed() && request.auth.uid in grupo(gid).admins; }
+    function isMarcador(gid) {
+      return signed() && request.auth.uid in grupo(gid).membros && grupo(gid).get('marcador', null) == request.auth.uid;
+    }
     function myPid(gid) {
       let p = grupo(gid).perfis;
       return request.auth.uid in p && p[request.auth.uid].pid != null ? string(p[request.auth.uid].pid) : '__nenhum__';
@@ -30,7 +35,10 @@ service cloud.firestore {
         && depois.diff(antes).affectedKeys().hasOnly(['players', 'nid'])
         && depois.nid == antes.nid + 1
         && depois.players == antes.players.concat([novo])
-        && novo.keys().hasOnly(['id', 'n', 'l', 'p', 'g', 'fx', 'mensal', 'mok', 'furos'])
+        && novo.keys().hasOnly(['id', 'n', 'l', 'p', 'g', 'fx', 'mensal', 'mok', 'furos', 'v', 'vev', 'd'])
+        && (!('v' in novo) || novo.v == true)
+        && (!('vev' in novo) || (novo.vev is string && novo.vev.size() <= 40))
+        && (!('d' in novo) || (novo.d is string && novo.d.size() <= 10))
         && novo.id == antes.nid
         && novo.n is string && novo.n.size() > 0 && novo.n.size() <= 48
         && novo.l == 3 && novo.p == '' && novo.g == ''
@@ -66,12 +74,24 @@ service cloud.firestore {
           && request.resource.data.dono == resource.data.dono
           && resource.data.dono in request.resource.data.admins
           && resource.data.dono in request.resource.data.membros)
-        // membro: só o próprio perfil, sem se promover
+        // membro: só o próprio perfil, sem se promover (e visitante não se vira de galera sozinho)
         || (request.auth.uid in resource.data.membros
+          && !(request.auth.uid in resource.data.perfis
+               && resource.data.perfis[request.auth.uid].get('visitante', false) == true
+               && request.resource.data.perfis[request.auth.uid].get('visitante', false) != true)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['perfis'])
           && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
         // membro se acrescentando à lista de jogadores
         || entraNaLista()
+        // membro pegando o placar pra marcar
+        || (request.auth.uid in resource.data.membros
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marcador', 'marcadorEm'])
+          && request.resource.data.marcador == request.auth.uid)
+        // quem está marcando o placar mexe só nos campos da partida
+        || (request.auth.uid in resource.data.membros
+          && resource.data.get('marcador', null) == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dados'])
+          && request.resource.data.dados.diff(resource.data.dados).affectedKeys().hasOnly(['A', 'B', 'Q', 'st', 'm', 'clk']))
         // membro saindo do grupo
         || (request.auth.uid in resource.data.membros && request.auth.uid != resource.data.dono
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'perfis'])
@@ -89,7 +109,7 @@ service cloud.firestore {
 
       match /dias/{dia} {
         allow read: if isMember(gid);
-        allow write: if isAdmin(gid);
+        allow write: if isAdmin(gid) || isMarcador(gid);
       }
 
       match /presencas/{ocorrencia} {
