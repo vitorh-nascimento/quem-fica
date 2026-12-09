@@ -323,7 +323,7 @@ function vGate(){
   if(st==='signedOut')return hero(!C.invite&&invited?'Esse link de convite não vale mais. Peça um link novo pra quem organiza.':C.invite?`Você foi chamado pro grupo <b>${esc(C.invite.nome)}</b>. Entre com sua conta Google pra confirmar presença nos jogos.`:'Agenda, presença, sorteio de times e placar da resenha, com a galera toda no mesmo grupo.')+err+
     `<div class="gate-acts"><button class="btn gbtn" data-act="signin">${GICON}Entrar com Google</button><button class="btn" data-act="uselocal">Agora não</button></div><p class="explain c">O app usa só seu nome, e-mail e foto da conta Google.</p>`;
   if(st==='invite')return hero(`Oi, ${first(C.user.nome)}! Você foi chamado pro grupo <b>${esc(C.invite.nome)}</b>.`)+err+
-    (sessionStorage.getItem(JOGO)?`<div class="gate-acts"><label class="w" style="display:block;text-align:left;margin-bottom:10px">Como te chamam?<input id="vn" maxlength="24" value="${esc(C.user.nome.slice(0,24))}" autocomplete="off" enterkeyhint="done"></label><button class="btn lime" data-act="joinjogo">Entrar só neste jogo</button><button class="btn" data-act="join">Entrar no grupo todo</button><button class="btn" data-act="nojoin">Agora não</button></div><p class="explain" style="text-align:center">Só no jogo: você confirma presença e vê o placar, sem ver a lista da galera.</p>`:`<div class="gate-acts"><button class="btn lime" data-act="join">Entrar no grupo</button><button class="btn" data-act="nojoin">Agora não</button></div>`);
+    `<div class="evf gname"><label class="w">Como você quer ser chamado?<input id="vn" maxlength="24" value="${esc(C.user.nome.slice(0,24))}" autocomplete="off" enterkeyhint="done"></label><p class="explain w">É assim que seu nome aparece nos jogos, times e placar.</p></div>`+(sessionStorage.getItem(JOGO)?`<div class="gate-acts"><button class="btn lime" data-act="joinjogo">Entrar só neste jogo</button><button class="btn" data-act="join">Entrar no grupo todo</button><button class="btn" data-act="nojoin">Agora não</button></div><p class="explain" style="text-align:center">Só neste jogo: você confirma presença e vê o placar, sem ver a lista da galera.</p>`:`<div class="gate-acts"><button class="btn lime" data-act="join">Entrar no grupo</button><button class="btn" data-act="nojoin">Agora não</button></div>`);
   if(st==='noGroup'){const L=localCount();return hero(`Oi, ${first(C.user.nome)}! Crie o grupo da sua resenha e depois mande o link de convite pra galera.`)+err+
     `<form class="evf" id="gf"><label class="w">Nome do grupo<input id="gf-n" required maxlength="40" placeholder="Ex.: Vôlei de quinta" autocomplete="off" enterkeyhint="done"></label>
     ${L?`<label class="ck w"><input type="checkbox" id="gf-imp" checked> Levar o que já está neste aparelho (${L.p} jogador${L.p===1?'':'es'}, ${L.e} jogo${L.e===1?'':'s'})</label>`:''}
@@ -352,7 +352,7 @@ function joinList(){
     .catch(e=>{console.error(e);S.toast='Não deu pra te colocar na lista. Confira a internet e toque em “Entrar na lista”.';render()});
 }
 function openPickMe(){
-  const C=QF(),cur=C.myPid(),free=freePlayers(),eu=esc(C.user.nome.slice(0,24));
+  const C=QF(),cur=C.myPid(),free=freePlayers(),eu=esc((apelido(C.group.perfis[C.user.uid]||{})||C.user.nome).slice(0,24));
   openSheet('Quem é você',`<h3>${free.length?'Seu nome já está aqui?':'Entre na lista'}</h3><p>${free.length?'Se quem organiza já te cadastrou, toque no seu nome.':'Assim você confirma presença e entra no ranking.'}</p>
   ${cur?'':`<button class="btn lime" style="width:100%;margin-bottom:12px" data-act="addme">${free.length?'Não estou aqui: entrar como ':'Entrar como '}${eu}</button>`}
   ${free.length?`<ul class="list ci">${free.map(p=>`<li><button class="mk ${p.id===cur?'vai':''}" data-act="pickpid:${p.id}"><span>${esc(p.n)}</span><em>${p.id===cur?'Sou eu':'Sou esse'}</em></button></li>`).join('')}</ul>`:''}
@@ -817,7 +817,7 @@ document.addEventListener('click',ev=>{
       S.tab='agenda';closeSheet();render();return}
     case'gocloud':askAccount(true);render();return;
     case'reload':location.reload();return;
-    case'join':el.disabled=true;QF().join();return;
+    case'join':el.disabled=true;QF().join({nome:(($('vn')||{}).value||'').trim()});return;
     case'marcar':QF().takeScore().then(()=>{S.toast='Agora é você que marca o placar.';render()}).catch(e=>{console.error(e);S.toast='Não deu pra assumir o placar. Confira a internet.';render()});return;
     case'vprom':{const p=P(+x);if(!p)return;const u=ownerOfPid(p.id);delete p.v;delete p.vev;delete p.d;if(u&&QF().promote)QF().promote(u).catch(console.error);closeSheet();S.toast=esc(p.n)+' agora é da galera.';save();render();return}
     case'joinjogo':el.disabled=true;QF().join({visitante:true,jogo:sessionStorage.getItem(JOGO)||'',d:today(),nome:(($('vn')||{}).value||'').trim()});return;

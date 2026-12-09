@@ -265,3 +265,5 @@ body.noscore .court .pl,body.noscore .pchip,body.noscore .set .seg{pointer-event
 
 .visitor #tabs [data-act="tab:galera"]{display:none}
 .note.ok{background:var(--lime-soft,#e8f5c8);border-color:transparent}
+.gname{grid-template-columns:1fr;margin:16px 0 0;text-align:left}
+.gname p.w{font-size:13px}

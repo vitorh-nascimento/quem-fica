@@ -120,7 +120,7 @@ async function boot() {
     const inv = C.invite; if (!inv) return;
     const uid = C.user.uid, gref = doc(db, 'grupos', inv.gid);
     try {
-      await updateDoc(gref, { membros: arrayUnion(uid), [`perfis.${uid}`]: perfil(opts && opts.visitante ? { visitante: true, jogo: String(opts.jogo || '').slice(0, 40), ...(opts.nome && opts.nome !== C.user.nome ? { apelido: opts.nome.slice(0, 24) } : {}) } : null), ultimoConvite: inv.token });
+      await updateDoc(gref, { membros: arrayUnion(uid), [`perfis.${uid}`]: perfil({ ...(opts && opts.visitante ? { visitante: true, jogo: String(opts.jogo || '').slice(0, 40) } : {}), ...(opts && opts.nome && opts.nome !== C.user.nome ? { apelido: opts.nome.slice(0, 24) } : {}) }), ultimoConvite: inv.token });
       await setDoc(doc(db, 'usuarios', uid), { grupos: arrayUnion(inv.gid), atual: inv.gid, nomes: { [inv.gid]: inv.nome } }, { merge: true });
       C.grupos = [...(C.grupos || []), inv.gid];
       history.replaceState(history.state, '', HOME);
@@ -148,7 +148,7 @@ async function boot() {
   /* perfil do próprio usuário: quem eu sou na lista */
   /* quem não está na lista entra sozinho, com o próprio nome (as regras só deixam acrescentar a si mesmo) */
   C.addMe = (extra) => {
-    const gref = doc(db, 'grupos', C.gid), uid = C.user.uid, n = C.user.nome.slice(0, 24);
+    const gref = doc(db, 'grupos', C.gid), uid = C.user.uid, n = (((C.group.perfis[uid] || {}).apelido) || C.user.nome).slice(0, 24);
     return runTransaction(db, async t => {
       const d = (await t.get(gref)).data().dados, id = d.nid;
       t.update(gref, {
