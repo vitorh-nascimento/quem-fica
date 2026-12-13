@@ -3,16 +3,19 @@ rules_version = '2';
 // Quem Fica: quem pode ler e escrever o quê.
 // - usuarios/{uid}: só o próprio usuário.
 // - convites/{token}: qualquer um com o token lê o nome do grupo (o token é o segredo); só organizador cria.
+// - Quem entra sem conta Google (login anônimo) só entra como visitante e não cria grupo.
 // - grupos/{gid}: membros leem; organizadores (admins) escrevem; dono não pode ser tirado.
 //   Membro comum só mexe no próprio perfil e pode se acrescentar à lista de jogadores uma vez. Quem tem o convite entra se mandar o token certo.
 //   Visitante (entrou só pra um jogo) se acrescenta à lista marcado como visitante.
-//   Qualquer membro (menos visitante) cria jogo novo; mexer nos jogos que já existem é do organizador.
+//   Qualquer membro (menos visitante) cria jogo novo; quem criou edita, cancela e exclui o próprio jogo; o resto é do organizador.
 //   Quem pega o placar ("marcador") grava só os campos da partida em andamento.
 // - grupos/{gid}/dias: lances e partidas; escreve o organizador ou quem está marcando o placar.
 // - grupos/{gid}/presencas/{ocorrência}: organizador escreve de todos; membro só a resposta do próprio jogador.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
+    // entrou só com o nome (login anônimo do Firebase): só pode ser visitante de um jogo
+    function anon() { return request.auth.token.firebase.sign_in_provider == 'anonymous'; }
     function grupo(gid) { return get(/databases/$(database)/documents/grupos/$(gid)).data; }
     function isMember(gid) { return signed() && request.auth.uid in grupo(gid).membros; }
     function isAdmin(gid) { return signed() && request.auth.uid in grupo(gid).admins; }
@@ -49,6 +52,13 @@ service cloud.firestore {
         && request.resource.data.perfis[eu].pid == novo.id;
     }
 
+    // Pix opcional do jogo: chave, nome e cidade de quem recebe (tamanhos do BR Code)
+    function pixOk(e) {
+      return e.get('pix', '') is string && e.get('pix', '').size() <= 77
+        && e.get('pixn', '') is string && e.get('pixn', '').size() <= 25
+        && e.get('pixc', '') is string && e.get('pixc', '').size() <= 15;
+    }
+
     // qualquer pessoa do grupo (menos visitante) cria um jogo novo, no fim da lista e marcado como dela
     function criaJogo() {
       let antes = resource.data.dados;
@@ -62,11 +72,49 @@ service cloud.firestore {
         && depois.diff(antes).affectedKeys().hasOnly(['evs'])
         && depois.evs == velhos.concat([novo])
         && novo.by == eu
-        && novo.keys().hasOnly(['id', 'n', 'sp', 'rep', 'dow', 'date', 't', 'f', 'loc', 'addr', 'vagas', 'pay', 'val', 'mval', 'prazo', 'min', 'paid', 'by'])
+        && novo.keys().hasOnly(['id', 'n', 'sp', 'rep', 'dow', 'date', 't', 'f', 'loc', 'addr', 'vagas', 'pay', 'val', 'mval', 'prazo', 'min', 'paid', 'by', 'pix', 'pixn', 'pixc'])
+        && pixOk(novo)
         && novo.id is string && novo.id.size() <= 40
         && novo.n is string && novo.n.size() <= 40
         && novo.loc is string && novo.loc.size() <= 48
         && novo.addr is string && novo.addr.size() <= 100;
+    }
+
+    // quem criou o jogo (sem ser organizador) edita, cancela ou exclui só o próprio jogo.
+    // O app manda em jogoPos a posição do jogo na lista (regra não faz laço): o resto da lista fica igual.
+    function mexeMeuJogo() {
+      let antes = resource.data.dados.get('evs', []);
+      let depois = request.resource.data.dados.get('evs', []);
+      let i = request.resource.data.jogoPos;
+      let eu = request.auth.uid;
+      return eu in resource.data.membros
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dados', 'jogoPos'])
+        && request.resource.data.dados.diff(resource.data.dados).affectedKeys().hasOnly(['evs'])
+        && i is int && i >= 0 && i < antes.size()
+        && antes[i].get('by', '') == eu
+        && (
+          // excluir: some só esse
+          depois == antes[0:i].concat(antes[i + 1:antes.size()])
+          // editar ou cancelar: mesmo lugar, mesmo id, continua dele
+          || (depois.size() == antes.size()
+            && depois == antes[0:i].concat([depois[i]]).concat(antes[i + 1:antes.size()])
+            && depois[i].id == antes[i].id
+            && depois[i].by == eu
+            && depois[i].keys().hasOnly(['id', 'n', 'sp', 'rep', 'dow', 'date', 't', 'f', 'loc', 'addr', 'vagas', 'pay', 'val', 'mval', 'prazo', 'min', 'paid', 'by', 'cx', 'pix', 'pixn', 'pixc'])
+            && pixOk(depois[i])
+            && depois[i].n is string && depois[i].n.size() <= 40
+            && depois[i].loc is string && depois[i].loc.size() <= 48
+            && depois[i].addr is string && depois[i].addr.size() <= 100
+            && (!('cx' in depois[i]) || (depois[i].cx is list && depois[i].cx.size() <= 60)))
+        );
+    }
+    // apagar presenças de um jogo: no mesmo envio que mexe no jogo (jogoPos aponta pra ele) e o jogo é de quem apaga
+    function presDoMeuJogo(gid, ocorrencia) {
+      let evs = grupo(gid).dados.get('evs', []);
+      let i = getAfter(/databases/$(database)/documents/grupos/$(gid)).data.get('jogoPos', -1);
+      return isMember(gid) && i is int && i >= 0 && i < evs.size()
+        && evs[i].id == ocorrencia.split('@')[0]
+        && evs[i].get('by', '') == request.auth.uid;
     }
 
     match /usuarios/{uid} {
@@ -84,7 +132,7 @@ service cloud.firestore {
       allow get: if signed() && request.auth.uid in resource.data.membros;
       allow list: if false;
 
-      allow create: if signed()
+      allow create: if signed() && !anon()
         && request.resource.data.dono == request.auth.uid
         && request.resource.data.admins == [request.auth.uid]
         && request.resource.data.membros == [request.auth.uid];
@@ -106,6 +154,8 @@ service cloud.firestore {
         || entraNaLista()
         // membro criando um jogo novo
         || criaJogo()
+        // quem criou o jogo mexendo só nele
+        || mexeMeuJogo()
         // membro pegando o placar pra marcar
         || (request.auth.uid in resource.data.membros
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marcador', 'marcadorEm'])
@@ -124,6 +174,7 @@ service cloud.firestore {
         || (!(request.auth.uid in resource.data.membros)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'perfis', 'ultimoConvite'])
           && request.resource.data.ultimoConvite == resource.data.convite
+          && (!anon() || request.resource.data.perfis[request.auth.uid].get('visitante', false) == true)
           && request.resource.data.membros == resource.data.membros.concat([request.auth.uid])
           && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
       );
@@ -138,6 +189,7 @@ service cloud.firestore {
       match /presencas/{ocorrencia} {
         allow read: if isMember(gid);
         allow write: if isAdmin(gid);
+        allow delete: if presDoMeuJogo(gid, ocorrencia);
         allow create: if isMember(gid)
           && request.resource.data.keys().hasOnly(['r'])
           && request.resource.data.r.keys().hasOnly([myPid(gid)]);

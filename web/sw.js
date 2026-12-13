@@ -1,7 +1,7 @@
 /* Quem Fica: funciona sem internet.
    Com internet, os arquivos vêm sempre atualizados; sem ela, vêm do cache.
    Ao mudar a lista abaixo, suba VERSION. */
-const VERSION = 'qf-v19';
+const VERSION = 'qf-v24';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/cloud.js', '/firebase-config.js', '/manifest.webmanifest',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
@@ -45,4 +45,16 @@ self.addEventListener('fetch', e => {
     if (!hit) return net;
     return Promise.race([net, new Promise(r => setTimeout(r, 3000, hit))]).then(r => r.ok ? r : hit, () => hit);
   }));
+});
+
+// aviso no celular (Firebase Cloud Messaging). A função manda só "data": { title, body, url }.
+self.addEventListener('push', e => {
+  let m = {}; try { m = e.data.json(); } catch (err) {}
+  const d = m.data || m;
+  e.waitUntil(self.registration.showNotification(d.title || 'Quem Fica', { body: d.body || '', icon: '/icons/icon-192.png', data: d.url || '/' }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then(l => l.length ? l[0].focus() : self.clients.openWindow(e.notification.data || '/')));
 });

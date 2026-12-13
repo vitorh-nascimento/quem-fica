@@ -70,7 +70,7 @@ a.btn{color:inherit;display:grid;place-items:center;text-decoration:none;text-al
 .note{background:var(--soft);border-radius:14px;padding:10px 12px;font-size:14px;margin-bottom:12px;display:flex;gap:10px;align-items:start;justify-content:space-between}
 h2{font:700 21px/1.1 'Barlow Condensed',sans-serif;margin:20px 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 h2 small{font:500 13px Barlow,sans-serif;color:var(--mute)}
-.court{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.court{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
 .court ul,.list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .pl{width:100%;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 10px;border-radius:12px;background:var(--soft);font-weight:600;text-align:left}
 .pl .dot{width:10px;height:10px;border-radius:50%;flex:none}
@@ -158,9 +158,10 @@ button,a,label,.chip{-webkit-user-select:none;user-select:none;-webkit-touch-cal
 .who button.nm{text-align:left;padding:4px 0;min-height:44px}
 .evf .btn{min-height:48px}
 .evf .acts{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
-.evf[data-pay=free] .cpay,.evf[data-pay=free] .cmen,.evf[data-pay=per] .cmen{display:none}
+.evf[data-pay=free] .cpix,.evf[data-pay=free] .cpay,.evf[data-pay=free] .cmen,.evf[data-pay=per] .cmen{display:none}
 .evf label.ck{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px;font-weight:500;min-height:44px}
 .evf label.ck input{width:20px;height:20px;min-height:0;accent-color:var(--a)}
+.pixcode{width:100%;margin:8px 0;font:13px/1.4 ui-monospace,monospace;word-break:break-all;resize:none}
 .okt{color:var(--ld8)}.warnt{color:var(--ld9)}
 .pchip{border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap;min-height:28px}
 .pchip.ok{background:color-mix(in srgb,var(--lime) 55%,var(--app))}
@@ -267,3 +268,35 @@ body.noscore .court .pl,body.noscore .pchip,body.noscore .set .seg{pointer-event
 .note.ok{background:var(--lime-soft,#e8f5c8);border-color:transparent}
 .gname{grid-template-columns:1fr;margin:16px 0 0;text-align:left}
 .gname p.w{font-size:13px}
+/* jogo cancelado e partidas editáveis */
+.ecard.cx{background:var(--soft)}
+.ecard.cx .ehead b{text-decoration:line-through}
+.tag.cxt{background:var(--ld11);color:var(--ld12)}
+.cxmsg{margin:0;font-size:14px;color:var(--mute)}
+.feed.hist li{padding:0}
+.feed.hist button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:10px 0;text-align:left;font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.feed.hist button>span:last-child{color:var(--mute);white-space:nowrap}
+.feed.hist em{font-style:normal;margin-left:4px}
+.who.roster li{grid-template-columns:minmax(0,1fr) auto}
+.more summary small{margin-left:6px;font-weight:500;color:var(--mute)}
+/* perfil por esporte */
+.evf>.w{grid-column:1/-1}
+.evf .in{margin-bottom:0}
+.espseg{display:flex;flex-wrap:wrap}
+.espseg button{flex:1 1 auto;padding:0 10px}
+.who.roster span.nm{display:block;padding:4px 0;min-height:44px;font-weight:600;line-height:1.2}
+.who.roster span.nm small{display:block;font-weight:500;color:var(--mute);font-size:13px}
+/* cor de cada esporte: faixa e fundo do cabeçalho, botão do esporte escolhido, etiqueta nos jogos da agenda */
+body,.sp-volei{--sp:#f5b800;--spt:#1d1600;--sps:#fff6d6}
+body[data-sp=futebol],.sp-futebol{--sp:#1f9d55;--spt:#fff;--sps:#ddf5e6}
+body[data-sp=basquete],.sp-basquete{--sp:#7c4dff;--spt:#fff;--sps:#ebe4ff}
+body[data-sp=futevolei],.sp-futevolei{--sp:#0aa6b8;--spt:#fff;--sps:#d7f4f7}
+@media(prefers-color-scheme:dark){
+  body,.sp-volei{--sps:#2e2708}
+  body[data-sp=futebol],.sp-futebol{--sps:#0f2a1b}
+  body[data-sp=basquete],.sp-basquete{--sps:#231a40}
+  body[data-sp=futevolei],.sp-futevolei{--sps:#0b2a2f}
+}
+.top{background:linear-gradient(var(--sps),var(--app));border-bottom:3px solid var(--sp);transition:background-color .2s}
+.chip.on{background:var(--sp);color:var(--spt)}
+.tag.spt{background:var(--sp);color:var(--spt)}

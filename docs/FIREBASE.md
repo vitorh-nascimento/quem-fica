@@ -47,6 +47,66 @@ npx firebase-tools deploy --only firestore:rules
 
 Toda vez que mudar `firestore.rules`, rode o último comando de novo.
 
+> Regras publicadas em 13/12/2026 (criador mexe no próprio jogo). Ainda não testadas com uma conta que só joga.
+
+> **Pix no jogo (sessão 3):** publicado em 13/12/2026. As regras de "sem conta" (sessão 4) vieram depois: publique de novo o arquivo atual (passo 5). O jogo ganhou os campos `pix`, `pixn` e `pixc` (chave, nome e cidade de quem recebe), aceitos em `criaJogo` e `mexeMeuJogo`.
+> "Já paguei" não precisou de regra nova: fica na presença do próprio jogador (`presencas/{jogo@data}.r[pid].pg = 1`), que ele já pode gravar. O app lê isso só como "Avisou que pagou"; quem marca "Pago" continua sendo o organizador (`e.paid`).
+
+## Confirmar só com o nome (sem conta Google)
+
+Quem abre o link de um jogo (`?c=...&j=...`) pode tocar em **Confirmar só com meu nome**. O app usa o login anônimo do Firebase: a pessoa ganha uma identidade sem e-mail, entra como **visitante só daquele jogo** e já toca em Vou/Não vou. O organizador vê a etiqueta **sem conta** ao lado do nome na lista do jogo.
+
+**Primeiro publique as regras, depois ligue o Anônimo.** Com as regras antigas, quem entra sem conta poderia virar membro comum e criar grupo.
+
+1. Publicar: `npx.cmd firebase-tools deploy --only firestore:rules`
+
+Depois, ligar uma vez no Console:
+
+2. https://console.firebase.google.com › seu projeto › **Authentication**.
+3. Aba **Método de login** (Sign-in method) › **Adicionar novo provedor** › **Anônimo**.
+4. Ative a chave e clique em **Salvar**.
+
+Enquanto não ligar, o botão aparece mas avisa "Entrar só com o nome ainda não está ligado. Entre com o Google por enquanto."
+
+O que as regras garantem:
+- Quem entrou sem conta só entra no grupo marcado como visitante (`perfis[uid].visitante == true`). Como visitante, não cria jogo e não deixa de ser visitante sozinho; só o organizador passa pra galera.
+- Quem entrou sem conta não cria grupo (senão qualquer um criaria grupos sem limite).
+- O resto vale igual a qualquer visitante: lê o grupo, grava só o próprio perfil e a própria presença.
+
+Limites:
+- A identidade sem conta fica só naquele navegador. Limpar os dados do navegador, trocar de celular ou "Sair" faz a pessoa não conseguir mais mudar a resposta (a resposta fica). Se entrar de novo, aparece um segundo nome igual na lista; o organizador apaga o velho.
+- Link do grupo todo (sem `&j=`) continua pedindo Google: visitante sem jogo não teria o que ver.
+- A etiqueta "sem conta" vem do perfil (`semConta`), que a própria pessoa grava; é só um aviso, não segurança.
+- Ainda não tem "virar conta Google depois". Dá pra fazer com `linkWithPopup` (mantém o mesmo uid, então a presença fica), mas precisa de um botão novo.
+
+## Avisos no celular (opcional, precisa do plano Blaze)
+
+Sem fazer nada, o app já mostra **Novidades** na Agenda ao abrir: jogo cancelado, vaga que abriu pra você e jogo novo. Isso é calculado no próprio celular (compara com o que ele viu da última vez) e não precisa de servidor.
+
+Para o aviso chegar **com o app fechado** (notificação do celular), falta ligar três coisas. O código já está pronto: `C.pushOn` em `web/cloud.js`, o `push` em `web/sw.js` e as funções em `functions/index.js`.
+
+1. **Chave Web Push.** Console › Configurações do projeto (engrenagem) › **Cloud Messaging** › **Certificados push da Web** › **Gerar par de chaves**. Copie a chave pública para `web/firebase-config.js`: `window.QF_VAPID = 'B...';`. Enquanto for `null`, o botão "Avisar no celular" não aparece.
+2. **Plano Blaze.** Console › canto de baixo à esquerda › **Fazer upgrade** › Blaze (pede cartão). Para um grupo de racha o uso fica dentro da cota grátis das Cloud Functions; dá pra pôr um alerta de orçamento de R$ 5 em **Uso e faturamento**.
+3. **Publicar as funções** (na pasta do projeto):
+
+```bash
+cd functions
+npm install
+cd ..
+npx.cmd firebase-tools deploy --only functions
+```
+
+4. Faça o deploy na Vercel (a chave nova precisa chegar no app) e, no celular, toque em **Avisar no celular** na Agenda.
+
+O que cada função faz:
+- `avisaJogos` (quando muda o grupo): jogo novo → avisa a galera (menos quem criou); data nova em `cx` → avisa que o jogo foi cancelado.
+- `avisaVaga` (quando muda uma presença): quem estava na lista de espera e passou pra confirmado recebe "Abriu vaga". O cálculo é uma cópia do `derive()` do `app.js`: se mudar lá, mude em `functions/index.js`.
+
+Limites:
+- **iPhone:** só funciona com o app adicionado à Tela de Início (iOS 16.4 ou mais novo). No Safari normal o botão não aparece.
+- O token do aparelho fica em `usuarios/{uid}.fcm`, que só a própria pessoa lê (as regras atuais já permitem, não precisa publicar regra nova). Tokens que deixaram de valer são apagados pela função.
+- Jogo criado pelo organizador (sem `by`) avisa todo mundo, inclusive ele. Aumentar as vagas editando o jogo não manda "Abriu vaga" (só a Novidades do app mostra).
+
 ## 6. Login funcionando no iPhone
 
 O Safari bloqueia o login quando ele acontece em outro domínio (`<projeto>.firebaseapp.com`).

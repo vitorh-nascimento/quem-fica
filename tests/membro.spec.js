@@ -1,0 +1,261 @@
+// Modo grupo sem Firebase: troca o cloud.js por um QF_CLOUD falso (sem conta real, sem emulador)
+// e confere o que quem só joga vê e o que o app manda gravar.
+const { test, expect } = require('@playwright/test');
+
+const QUINTA = new Date('2026-12-10T10:00:00');
+const jog = (id, n) => ({ id, n, l: 3, p: '', g: '', fx: false, mensal: false, mok: true, furos: 0 });
+const jogo = (id, n, dow, by) => ({ id, n, sp: 'volei', rep: true, dow, date: '', t: '19:00', f: '21:00', loc: 'Quadra', addr: '', vagas: 0, pay: 'free', val: 0, mval: 0, prazo: 6, min: 4, paid: {}, ...(by ? { by } : {}) });
+const DADOS = {
+  players: [jog(1, 'Org'), jog(2, 'Bia')], nid: 3, dia: '2026-12-10',
+  evs: [jogo('emeu', 'Racha da Bia', 4, 'u-eu'), jogo('eorg', 'Vôlei do Org', 6)],
+};
+
+/* QF_CLOUD falso: grupo pronto, eu = Bia (u-eu, jogador 2). window.QF_ADMIN = true vira organizador.
+   Cada gravação fica em QF_CLOUD.calls pra conferir. */
+const FAKE = dados => `
+const adm = !!window.QF_ADMIN;
+const C = window.QF_CLOUD = {
+  on: true, status: 'ready', gid: 'g1', error: '', calls: [], grupos: ['g1'], nomes: { g1: 'Vôlei da firma' },
+  user: { uid: 'u-eu', nome: 'Bia', email: '', foto: '' },
+  group: { nome: 'Vôlei da firma', dono: 'u-org', admins: adm ? ['u-org', 'u-eu'] : ['u-org'], membros: ['u-org', 'u-eu'],
+    perfis: { 'u-org': { nome: 'Org', pid: 1 }, 'u-eu': { nome: 'Bia', pid: 2 } }, convite: 'x', marcador: null },
+  core: ${JSON.stringify(dados)}, dias: {}, presencas: { 'emeu@2026-12-10': { 2: { s: 'vai', at: 1 } }, 'eorg@2026-12-12': { 1: { s: 'vai', at: 1 } } },
+  isAdmin: () => adm, isOwner: () => false, isVisitor: () => false, myGame: () => null, myPid: () => 2,
+  inviteUrl: () => 'https://exemplo/?c=x', mark() {}, push() {}, pres() {}, listGroups: async () => [],
+};
+for (const n of ['pres', 'setEsp', 'saveEv', 'dropPres', 'addEvent', 'setNick', 'pickPid', 'takeScore', 'addMe'])
+  C[n] = (...a) => { C.calls.push([n, ...JSON.parse(JSON.stringify(a))]); return Promise.resolve(); };
+setTimeout(() => window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'data' } })));
+`;
+
+async function abre(page, admin = false, dados = DADOS) {
+  await page.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: `window.QF_FIREBASE={};window.QF_ADMIN=${admin}` }));
+  await page.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: FAKE(dados) }));
+  await page.route('https://www.gstatic.com/**', r => r.abort());
+  await page.clock.setFixedTime(QUINTA);
+  await page.goto('/');
+  await expect(page.locator('.ecard')).toHaveCount(dados.evs.length);
+}
+const calls = (page, n) => page.evaluate(n => QF_CLOUD.calls.filter(c => c[0] === n), n);
+const sheet = page => page.locator('#sheet');
+
+test('membro: Meu perfil salva chamando setEsp', async ({ page }) => {
+  await abre(page);
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="grpo:g1"]').click();
+  await page.getByRole('button', { name: /Meu perfil/ }).click();
+  await page.locator('#pf-p-volei').fill('Levantadora');
+  await sheet(page).getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.locator('#view .note')).toContainText('Pronto, seu perfil foi salvo.');
+  const [c] = await calls(page, 'setEsp');
+  expect(c[1].volei.p).toBe('Levantadora');
+});
+
+test('membro: não vê botões de organizador; Editar/Cancelar só no jogo que criou', async ({ page }) => {
+  await abre(page);
+  await expect(page.getByRole('button', { name: '+ Novo jogo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Marcar por alguém' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Convidar a galera' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: /Vôlei do Org/ }).click();
+  for (const b of ['Editar jogo', 'Cancelar jogo', 'Excluir este jogo']) await expect(page.getByRole('button', { name: b })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Fazer a chamada e começar o jogo' })).toBeHidden();
+  await page.getByRole('button', { name: '← Agenda' }).click();
+
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await expect(page.getByRole('button', { name: 'Editar jogo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancelar jogo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fazer a chamada e começar o jogo' })).toBeHidden();
+  await expect(page).toHaveScreenshot('membro-meu-jogo.png');
+});
+
+test('membro: edita, cancela e exclui o próprio jogo gravando só ele', async ({ page }) => {
+  await abre(page);
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+
+  // mudar nome e horário: mesma ocorrência, confirmações ficam
+  await page.getByRole('button', { name: 'Editar jogo' }).click();
+  await expect(page.locator('#ef-n')).toHaveValue('Racha da Bia');
+  await expect(sheet(page)).toContainText('Se mudar o dia, as confirmações começam do zero');
+  await page.locator('#ef-n').fill('Racha novo');
+  await page.locator('#ef-t').selectOption('20:00');
+  await sheet(page).getByRole('button', { name: 'Salvar' }).click();
+  let [c] = await calls(page, 'saveEv');
+  expect(c[1]).toBe('emeu');
+  expect(c[2]).toMatchObject({ id: 'emeu', n: 'Racha novo', t: '20:00', by: 'u-eu' });
+  expect(c[3]).toEqual([]);
+  // mesma lista de campos que firestore.rules (mexeMeuJogo) aceita
+  const CAMPOS = ['id', 'n', 'sp', 'rep', 'dow', 'date', 't', 'f', 'loc', 'addr', 'vagas', 'pay', 'val', 'mval', 'prazo', 'min', 'paid', 'by', 'cx', 'pix', 'pixn', 'pixc'];
+  expect(Object.keys(c[2]).filter(k => !CAMPOS.includes(k) && !['conf', 'wait', 'no'].includes(k))).toEqual([]); // conf/wait/no: calculados, o saveEv tira
+  await expect(page.locator('.ecard')).toContainText('1 confirmados');
+
+  // cancelar a semana: grava o jogo com cx
+  await page.getByRole('button', { name: 'Cancelar jogo' }).click();
+  await sheet(page).getByRole('button', { name: 'Cancelar só o de 10/12' }).click();
+  await sheet(page).getByRole('button', { name: 'Fechar' }).click();
+  c = (await calls(page, 'saveEv'))[1];
+  expect(c[2].cx).toEqual(['2026-12-10']);
+  await page.getByRole('button', { name: 'Desfazer cancelamento' }).click();
+
+  // mudar o dia: confirmações da ocorrência antiga são apagadas junto
+  await page.getByRole('button', { name: 'Editar jogo' }).click();
+  await page.locator('#ef-dow').selectOption('5');
+  await sheet(page).getByRole('button', { name: 'Salvar' }).click();
+  c = (await calls(page, 'saveEv')).pop();
+  expect(c[2].dow).toBe(5);
+  expect(c[3]).toEqual(['emeu@2026-12-10']);
+  await expect(page.locator('.ecard')).toContainText('0 confirmados');
+
+  // excluir: jogo some e presenças vão junto
+  await page.locator('details.more summary').click();
+  await page.getByRole('button', { name: 'Excluir este jogo' }).click();
+  await sheet(page).getByRole('button', { name: 'Excluir' }).click();
+  c = (await calls(page, 'saveEv')).pop();
+  expect(c.slice(1)).toEqual(['emeu', null, []]);
+  await expect(page.locator('.ecard')).toHaveCount(1);
+  expect(await calls(page, 'dropPres')).toEqual([]);
+});
+
+test('organizador: excluir jogo apaga as presenças na nuvem', async ({ page }) => {
+  await abre(page, true);
+  await page.getByRole('button', { name: /Vôlei do Org/ }).click();
+  await page.locator('details.more summary').click();
+  await page.getByRole('button', { name: 'Excluir este jogo' }).click();
+  await sheet(page).getByRole('button', { name: 'Excluir' }).click();
+  expect(await calls(page, 'dropPres')).toEqual([['dropPres', ['eorg@2026-12-12']]]);
+  expect(await calls(page, 'saveEv')).toEqual([]);
+});
+
+// chave aleatória de exemplo (do manual do Pix), nunca uma chave real
+const CHAVE = '123e4567-e12b-12d1-a456-426655440000';
+test('membro: Pagar com Pix no jogo com custo e "Já paguei" grava na própria presença', async ({ page }) => {
+  const pago = { pay: 'per', val: 12.5, pix: CHAVE, pixn: 'Bia Souza', pixc: 'São Paulo' };
+  await abre(page, false, { ...DADOS, evs: [{ ...DADOS.evs[0], ...pago }, DADOS.evs[1]] });
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await page.getByRole('button', { name: 'Pagar com Pix' }).click();
+  await expect(sheet(page)).toContainText('R$ 12,50');
+  const code = await page.locator('#pixcode').inputValue();
+  expect(code).toBe('00020126580014br.gov.bcb.pix0136' + CHAVE + '520400005303986540512.505802BR5909Bia Souza6009Sao Paulo62070503***6304'
+    + await page.evaluate(c => crc16(c), code.slice(0, -4)));
+  await expect(page).toHaveScreenshot('pix.png');
+
+  await sheet(page).getByRole('button', { name: 'Já paguei' }).click();
+  expect(await calls(page, 'pres')).toEqual([['pres', 'emeu@2026-12-10', 2, { s: 'vai', at: 1, pg: 1 }]]);
+  await expect(page.locator('.pchip')).toHaveText('Avisou que pagou');
+});
+
+/* convite sem conta: começa deslogado no link do jogo; signInAnon vira visitante "Zé" (u-ze, jogador 3) daquele jogo */
+const ANON = `
+const C = window.QF_CLOUD = {
+  on: true, status: 'signedOut', error: '', calls: [], invite: { token: 'x', gid: 'g1', nome: 'Vôlei da firma' },
+  isAdmin: () => false, isOwner: () => false, isVisitor: () => !!C.user, myGame: () => 'emeu', myPid: () => C.user ? 3 : null,
+  inviteUrl: () => '', mark() {}, push() {}, pres(...a) { C.calls.push(['pres', ...a]); }, signIn() {},
+};
+C.signInAnon = o => {
+  C.calls.push(['signInAnon', o]);
+  C.user = { uid: 'u-ze', nome: o.nome, email: '', foto: '', semConta: true };
+  const d = ${JSON.stringify(DADOS)};
+  d.players.push({ id: 3, n: o.nome, l: 3, p: '', g: '', fx: false, mensal: false, mok: true, furos: 0, v: true, vev: 'emeu', d: o.d }); d.nid = 4;
+  Object.assign(C, { status: 'ready', gid: 'g1', grupos: ['g1'], nomes: { g1: 'Vôlei da firma' }, core: d, dias: {}, presencas: {},
+    group: { nome: 'Vôlei da firma', dono: 'u-org', admins: ['u-org'], membros: ['u-org', 'u-ze'], convite: 'x', marcador: null,
+      perfis: { 'u-org': { nome: 'Org', pid: 1 }, 'u-ze': { nome: o.nome, pid: 3, visitante: true, jogo: 'emeu', semConta: true } } } });
+  window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'data' } }));
+};
+setTimeout(() => window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'status' } })));
+`;
+async function abreConvite(page, url) {
+  await page.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.QF_FIREBASE={}' }));
+  await page.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: ANON }));
+  await page.route('https://www.gstatic.com/**', r => r.abort());
+  await page.clock.setFixedTime(QUINTA);
+  await page.goto(url);
+}
+
+test('convite do jogo: confirma só com o nome, sem conta Google', async ({ page }) => {
+  await abreConvite(page, '/?c=x&j=emeu');
+  const btn = page.getByRole('button', { name: 'Confirmar só com meu nome' });
+  await expect(btn).toBeVisible();
+  await expect(page.getByRole('button', { name: /Entrar com Google/ })).toBeVisible();
+  await expect(page).toHaveScreenshot('convite-sem-conta.png');
+
+  await btn.click(); // sem nome: não entra
+  await expect(page.locator('#an-e')).toHaveText('Escreva seu nome pra galera saber quem vai.');
+  expect(await calls(page, 'signInAnon')).toEqual([]);
+
+  await page.locator('#an-n').fill('  Zé  ');
+  await btn.click();
+  expect(await calls(page, 'signInAnon')).toEqual([['signInAnon', { nome: 'Zé', jogo: 'emeu', d: '2026-12-10' }]]);
+  await expect(page.getByRole('button', { name: 'Vou', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Não vou' })).toBeVisible();
+  await expect(page.locator('.ecard')).toContainText('Racha da Bia');
+  await expect(page.getByText('sem conta')).toHaveCount(0); // etiqueta é só pro organizador
+  await expect(page).toHaveScreenshot('sem-conta-vou.png');
+  await page.getByRole('button', { name: 'Vou', exact: true }).click();
+  expect((await calls(page, 'pres'))[0].slice(1, 3)).toEqual(['emeu@2026-12-10', 3]);
+});
+
+test('convite do grupo todo (sem jogo) continua só com Google', async ({ page }) => {
+  await abreConvite(page, '/?c=x');
+  await expect(page.getByRole('button', { name: /Entrar com Google/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirmar só com meu nome' })).toHaveCount(0);
+});
+
+test('organizador vê "sem conta" em quem confirmou só com o nome', async ({ page }) => {
+  const d = { ...DADOS, players: [...DADOS.players, { ...jog(3, 'Zé'), v: true, vev: 'eorg' }], nid: 4 };
+  await page.addInitScript(() => {
+    // o fake padrão não tem o Zé: acrescenta o perfil dele (sem conta) quando o QF_CLOUD aparecer
+    let c; Object.defineProperty(window, 'QF_CLOUD', { configurable: true, get: () => c, set: v => {
+      c = v; v.group.membros.push('u-ze'); v.group.perfis['u-ze'] = { nome: 'Zé', pid: 3, visitante: true, jogo: 'eorg', semConta: true };
+      v.presencas['eorg@2026-12-12'][3] = { s: 'vai', at: 2 };
+    } });
+  });
+  await abre(page, true, d);
+  await page.getByRole('button', { name: /Vôlei do Org/ }).click();
+  await expect(page.locator('.olist li', { hasText: 'Zé' })).toContainText('sem conta');
+  await expect(page.locator('.olist li', { hasText: 'Org' })).not.toContainText('sem conta');
+  await expect(page.locator('.olist').first()).toHaveScreenshot('sem-conta-org.png');
+});
+
+/* Novidades: o que este aparelho viu da última vez fica em quemfica.visto.<grupo> */
+const visto = (page, v) => page.addInitScript(v => { if (!localStorage.getItem('quemfica.visto.g1')) localStorage.setItem('quemfica.visto.g1', JSON.stringify(v)); }, v);
+
+test('novidades: jogo cancelado, vaga aberta e jogo novo aparecem uma vez', async ({ page }) => {
+  // da última vez: Bia estava na espera do Racha da Bia e o jogo novo não existia
+  await visto(page, { ids: ['emeu', 'eorg'], cx: [], w: ['emeu@2026-12-10'] });
+  await abre(page, false, { ...DADOS, evs: [DADOS.evs[0], { ...DADOS.evs[1], cx: ['2026-12-12'] }, jogo('enovo', 'Futevôlei de domingo', 0, 'u-org')] });
+  const nov = page.locator('.note.nov');
+  await expect(nov).toContainText('Vôlei do Org de sábado, 12/12 foi cancelado.');
+  await expect(nov).toContainText('Abriu vaga no Racha da Bia de quinta, 10/12 e você entrou!');
+  await expect(nov).toContainText('Jogo novo: Futevôlei de domingo');
+  await expect(page).toHaveScreenshot('novidades.png');
+  await nov.getByRole('button', { name: 'Ok' }).click();
+  await expect(nov).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.ecard')).toHaveCount(3);
+  await expect(nov).toHaveCount(0);
+});
+
+test('novidades: primeira vez no aparelho e o que eu mesmo mudei não aparecem', async ({ page }) => {
+  await abre(page);
+  await expect(page.locator('.note.nov')).toHaveCount(0);
+  // cancelo meu jogo; quando a nuvem devolve o jogo cancelado, não é novidade
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await page.getByRole('button', { name: 'Cancelar jogo' }).click();
+  await sheet(page).getByRole('button', { name: /Cancelar/ }).last().click();
+  await sheet(page).getByRole('button', { name: 'Fechar' }).click();
+  await page.evaluate(() => { QF_CLOUD.core.evs[0].cx = ['2026-12-10']; window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'data' } })); });
+  await page.getByRole('button', { name: '← Agenda' }).click();
+  await expect(page.locator('.ecard.cx')).toHaveCount(1);
+  await expect(page.locator('.note.nov')).toHaveCount(0);
+});
+
+test('aviso no celular: só pede permissão depois do toque no botão', async ({ page }) => {
+  await page.addInitScript(() => { window.QF_VAPID = 'chave-teste'; Object.defineProperty(Notification, 'permission', { get: () => 'default' }); });
+  await abre(page);
+  await page.evaluate(() => { QF_CLOUD.pushOn = async () => { QF_CLOUD.calls.push(['pushOn']); return true; }; });
+  expect(await calls(page, 'pushOn')).toHaveLength(0);
+  await expect(page).toHaveScreenshot('aviso-celular.png');
+  await page.getByRole('button', { name: 'Avisar no celular' }).click();
+  await expect(page.locator('#view .note')).toContainText(['Pronto! Os avisos vão chegar no seu celular.']);
+  expect(await calls(page, 'pushOn')).toHaveLength(1);
+});

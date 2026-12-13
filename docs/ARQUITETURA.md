@@ -53,7 +53,7 @@ Celular (Safari / Chrome)
 ## Como o `app.js` funciona
 
 - **Um estado só**, o objeto `S`, salvo inteiro em `localStorage['quemfica.v1']` a cada ação (`save()`).
-- **Renderização por string:** cada aba é uma função (`vAgenda`, `vGalera`, `vTimes`, `vJogo`, `vStats`, `vRegras`) que devolve HTML. `render()` troca o conteúdo da tela.
+- **Renderização por string:** cada aba é uma função (`vAgenda`, `vGalera` (aba Grupo: cadastro, pessoas e backup), `vTimes` (quem está no jogo de hoje e sorteio), `vJogo`, `vStats`, `vRegras`) que devolve HTML. `render()` troca o conteúdo da tela.
 - **Um único ouvinte de clique:** todo botão tem `data-act="acao:arg1:arg2"`, e um `switch` decide o que fazer, depois `save()` e `render()`.
 - **Modais** são bottom sheets abertos com `openSheet(titulo, html)`.
 - **Voltar** (botão do Android e do navegador) usa a History API: fecha o modal, sai do jogo aberto, volta pra Agenda e, na Agenda, deixa sair do app.
@@ -63,8 +63,8 @@ Celular (Safari / Chrome)
 
 | Campo | Conteúdo |
 | --- | --- |
-| `players[]` | `{id, n (nome), l (nível 1–5), p (posição), g ('F'/'M'/''), fx (fixo), mensal, mok (mensalidade em dia), furos}` |
-| `evs[]` | Jogos da agenda: `{id, n, sp, rep (semanal), dow, date (aaaa-mm-dd), t, f (hh:mm), loc, addr, vagas, min, pay ('free'/'per'/'mensal'), val, mval, prazo (h), paid{}}` |
+| `players[]` | `{id, n (nome), l (nível antigo, não é mais usado), p (posição), esp ({esporte: {p, fx}}: posição e fixo por esporte), g ('F'/'M'/''), fx (fixo), mensal, mok (mensalidade em dia), furos}` |
+| `evs[]` | Jogos da agenda: `{id, n, sp, rep (semanal), dow, date (aaaa-mm-dd), t, f (hh:mm), loc, addr, vagas, min, pay ('free'/'per'/'mensal'), val, mval, prazo (h), paid{}, cx[] (datas canceladas), by (uid de quem criou, se não foi o organizador)}` |
 | `pres{}` | Respostas de presença por ocorrência (abaixo). |
 | `present[]`, `A[]`, `B[]`, `Q[]` | Presentes do dia, time Laranja, time Azul e fila, por id de jogador. |
 | `ev[]`, `h[]` | Lances (pontos e estatísticas) e histórico de partidas. |
@@ -97,11 +97,14 @@ As regras estão em `firestore.rules`. O app esconde os botões, mas quem garant
 - **Dono:** criou o grupo. Não pode ser tirado.
 - **Organiza (admins):** mexe em tudo: jogadores, níveis, jogos, times, placar, regras e membros.
 - **Joga:** vê tudo, toca em **Vou / Não vou** e escolhe qual jogador da lista é ("Quem sou eu") ou se acrescenta com o próprio nome.
+  Cria jogo e edita, cancela ou exclui só os jogos que criou (`by` = uid): `cloud.js` `saveEv` grava só aquele item de `dados.evs`
+  e manda `jogoPos` (a posição dele), que as regras usam pra conferir que o resto da lista não mudou e pra deixar apagar as presenças desse jogo.
 
 ### Como sincroniza
 
 - `cloud.js` escuta o grupo, os dias e as presenças (`onSnapshot`) e o `app.js` remonta `S` a partir disso.
 - Quando o organizador salva, `cloud.js` compara com o último envio e grava só o que mudou.
+- Excluir um jogo (ou mudar o dia dele) apaga também os documentos de `presencas` daquela ocorrência (`dropPres` / `saveEv`).
 - O cache do Firestore guarda tudo no aparelho: sem internet o app abre e as mudanças sobem quando a conexão volta.
 - Login: popup no computador, redirecionamento no celular e no app instalado.
 
@@ -117,7 +120,21 @@ As regras estão em `firestore.rules`. O app esconde os botões, mas quem garant
 `sw.js` guarda os arquivos do app no primeiro acesso. Com internet, eles vêm sempre da rede, então a versão nova aparece logo na abertura;
 sem internet, ou se a rede demorar mais de 3 s, vêm do cache. Fontes e ícones saem sempre do cache. Mudou a lista de arquivos? Suba `VERSION`, e o cache antigo é apagado.
 
-## Testar
+## Testes
+
+Automatizados com Playwright, no modo sem conta (dados no `localStorage`). O teste troca o `firebase-config.js` por `null`,
+então nunca fala com o Firebase de verdade. Sobe sozinho o `python -m http.server 5173 --directory web`.
+
+- Primeira vez: `npm install` e `npx playwright install chromium`.
+- Rodar: `npm test`. Um teste só: `npx playwright test -g "placar"`.
+- Cobre: agenda (criar, presença, cancelar/desfazer, excluir), chamada, quem está no jogo, sorteio (aleatório, fixos, ímpar,
+  menos de 2), editar jogo, placar e rodízio, corrigir/apagar partida, aba Grupo e posição por esporte, cor por esporte.
+- Telas: `tests/telas/*.png` (Agenda, Times, Placar e Grupo em 375×812, claro e escuro), com data e sorteio fixos.
+  Mudou o visual de propósito? Confira as imagens e rode `npm test -- --update-snapshots`.
+- Modo grupo: `tests/membro.spec.js` troca o `cloud.js` por um `QF_CLOUD` falso (organizador ou quem só joga) e confere o que aparece
+  e o que o app manda gravar (`setEsp`, `saveEv`, `dropPres`). As regras do Firestore não são testadas: sem Java, o emulador não roda nesta máquina.
+
+## Testar à mão
 
 - Local: `python -m http.server 5173 --directory web`, navegador em tamanho de celular (390×844).
 - Offline e instalação só funcionam em HTTPS: use o link de prévia da Vercel.

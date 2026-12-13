@@ -10,3 +10,6 @@ window.QF_FIREBASE = {
   messagingSenderId: '1089161643032',
   appId: '1:1089161643032:web:e2c63d765d5c3b5db0af6d'
 };
+/* Aviso no celular: chave pública "Web Push" (Console › Configurações do projeto › Cloud Messaging › Certificados push da Web).
+   Com null, o botão "Avisar no celular" não aparece. Passo a passo em docs/FIREBASE.md. */
+window.QF_VAPID = null;

@@ -1,0 +1,64 @@
+# Novidades do Quem Fica
+
+## Versão 0.5 · 13 de dezembro de 2026
+
+**A maior atualização do Quem Fica até agora.** Pix no jogo, presença sem conta Google, avisos de jogo cancelado e vaga aberta, e um app mais organizado: a galera do grupo de um lado, quem está no jogo de hoje do outro.
+
+---
+
+### ✨ Novidades
+
+**💸 Pix no jogo**
+Quem organiza cadastra a chave Pix no jogo com custo. Quem vai jogar toca em **Pagar com Pix**, copia o código com o valor certo e avisa **Já paguei**. O código é gerado no próprio celular, sem passar por nenhum servidor.
+
+**🙋 Confirme presença só com o seu nome**
+Quem recebe o link de um jogo não precisa mais ter conta Google: digita o nome e toca em **Vou**. Quem organiza vê a etiqueta "sem conta" ao lado do nome.
+
+**🔔 Fique sabendo do que mudou**
+Ao abrir o app, a faixa **Novidades** mostra o que aconteceu desde a sua última visita: jogo cancelado, jogo novo no grupo e "Abriu vaga e você entrou!". O aviso com o app fechado já está pronto e chega numa próxima atualização.
+
+**❌ Cancelar jogo**
+Botão **Cancelar jogo** à vista. No jogo semanal dá pra cancelar só a semana, e na semana seguinte ele volta. O jogo cancelado continua na agenda, riscado, e o app já deixa a mensagem pronta pra avisar no WhatsApp. Mudou de ideia? **Desfazer cancelamento**.
+
+**✏️ Editar jogo**
+Mude nome, horário, local, vagas ou valor sem perder quem já confirmou. Se mudar o dia, o app avisa que as confirmações começam do zero.
+
+**👤 Quem criou o jogo cuida dele**
+Qualquer pessoa do grupo que criou um jogo pode editar, cancelar e excluir esse jogo, sem depender de quem organiza.
+
+**🎨 Uma cor pra cada esporte**
+Vôlei amarelo, futebol verde, basquete roxo, futevôlei azul-piscina. O topo do app muda de cor, e você sempre sabe em qual esporte está.
+
+**🏐 Posição por esporte**
+Cada pessoa diz a própria posição em cada esporte em **Meu perfil**: levantador no vôlei, goleiro no futebol. Quem é fixo cai um em cada time.
+
+### 🔄 Mudou
+
+- **Aba Galera agora é Grupo.** Ela abre na lista dos seus grupos. Toque num grupo pra ver as pessoas, o convite e as contas.
+- **Quem está no jogo fica na aba Times.** Depois da chamada o app vai direto pros times: quem chegou, quem falta, "+ Pessoa nova" e o sorteio, tudo numa tela só.
+- **Sorteio 100% aleatório.** O nível (as estrelas) saiu do app. O sorteio respeita só o que vocês combinaram: fixos separados, times mistos e as duplas.
+- **Número ímpar?** Todo mundo joga: com 11 pessoas no 5x5, dá pra sortear **6 contra 5**.
+- **Errou o placar?** Em **Times › Partidas de hoje**, toque na partida pra trocar o vencedor, corrigir o placar ou apagar a partida.
+
+### 🐞 Correções
+
+- Faltas: fazer a chamada duas vezes contava a falta em dobro. Agora é no máximo uma falta por jogo, e quem organiza pode **tirar uma falta** lançada errado.
+- Faltas não somem mais quando o jogo é excluído, nem quando a pessoa desiste depois do prazo e confirma de novo.
+- Marcar presença não fazia nada quando o app abria sem internet. Agora o toque funciona.
+- "Apagar esta partida" apagava, por engano, a primeira regra da casa.
+- Sortear com menos de 2 pessoas montava "0 contra 0". Agora o app avisa pra marcar quem está no jogo.
+- No Placar, quando um time tinha menos gente, um nome ficava solto no meio da coluna.
+- Excluir um jogo agora também apaga as confirmações dele no servidor.
+
+### 🛠️ Por dentro
+
+- 27 testes automáticos rodam a cada mudança (`npm test`), com fotos das telas em modo claro e escuro, pra nada quebrar sem ninguém ver.
+- Regras de segurança do banco atualizadas: quem entra sem conta só vira visitante do jogo, e quem criou um jogo só mexe no próprio jogo.
+
+---
+
+### Para quem organiza
+
+1. **Confirmar sem conta:** ligue o login **Anônimo** no Console do Firebase (Authentication › Método de login). As regras já foram publicadas.
+2. **Faltas antigas em dobro:** abra o jogador na aba Grupo e toque em **Tirar uma**.
+3. **Aviso com o app fechado (opcional):** precisa do plano Blaze do Firebase e da chave Web Push. O passo a passo está em [FIREBASE.md](FIREBASE.md).

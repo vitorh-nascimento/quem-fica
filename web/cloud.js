@@ -52,13 +52,25 @@ async function boot() {
       if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') { C.error = 'Não deu pra entrar com o Google. Tente de novo.'; emit('status'); }
     }
   };
+  /* sem conta Google: login anônimo do Firebase com o nome digitado; entra direto como visitante do jogo do link.
+     O uid anônimo vive só neste navegador (limpar os dados ou "Sair" perde a presença).
+     Dava pra virar conta Google depois com A.linkWithPopup (mesmo uid, a presença fica), mas ainda não tem botão pra isso. */
+  C.signInAnon = async opts => {
+    C.anon = opts;
+    try { const { user } = await A.signInAnonymously(auth); await A.updateProfile(user, { displayName: opts.nome }); }
+    catch (e) {
+      console.error(e); C.anon = null;
+      C.error = e.code === 'auth/operation-not-allowed' ? 'Entrar só com o nome ainda não está ligado. Entre com o Google por enquanto.' : 'Não deu pra entrar. Confira a internet e tente de novo.';
+      emit('status');
+    }
+  };
   C.signOut = async () => { stop(); await A.signOut(auth); location.replace(HOME); };
   A.getRedirectResult(auth).catch(() => { C.error = 'Não deu pra entrar com o Google. Tente de novo.'; emit('status'); });
 
   A.onAuthStateChanged(auth, async u => {
     stop();
     if (!u) { C.user = null; C.group = null; C.gid = null; return setStatus('signedOut', { invite: token ? await peekInvite(token) : null }); }
-    C.user = { uid: u.uid, nome: u.displayName || (u.email || '').split('@')[0] || 'Sem nome', email: u.email || '', foto: u.photoURL || '' };
+    C.user = { uid: u.uid, semConta: u.isAnonymous, nome: u.displayName || (C.anon && C.anon.nome) || (u.email || '').split('@')[0] || 'Sem nome', email: u.email || '', foto: u.photoURL || '' };
     const me = await getDoc(doc(db, 'usuarios', u.uid)).then(s => s.data() || {}).catch(() => ({}));
     C.grupos = me.grupos || []; C.nomes = me.nomes || {};
     if (token) {
@@ -68,6 +80,8 @@ async function boot() {
         if (await removed(inv.gid)) await forget(inv.gid);
         else { history.replaceState(history.state, '', HOME); return open(inv.gid); }
       }
+      if (inv && u.isAnonymous && C.anon) { C.invite = inv; C.status = 'invite'; return C.join( // se falhar, cai na tela do convite (Entrar só neste jogo)
+        { visitante: true, ...C.anon }); }
       if (inv) return setStatus('invite', { invite: inv });
       history.replaceState(history.state, '', HOME);
       C.error = 'Esse convite não vale mais. Peça um link novo pra quem organiza.';
@@ -99,7 +113,7 @@ async function boot() {
 
   /* ---------- grupos ---------- */
   const rnd = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
-  const perfil = extra => ({ nome: C.user.nome, foto: C.user.foto, pid: null, ...(extra || {}) });
+  const perfil = extra => ({ nome: C.user.nome, foto: C.user.foto, pid: null, ...(C.user.semConta ? { semConta: true } : {}), ...(extra || {}) });
 
   C.createGroup = async (nome, S) => {
     const uid = C.user.uid, gref = doc(collection(db, 'grupos')), convite = rnd();
@@ -145,6 +159,21 @@ async function boot() {
     });
   };
 
+  /* quem criou o jogo (sem ser organizador) grava só aquele jogo; e = null exclui. drop: presenças a apagar junto.
+     jogoPos diz às regras qual item da lista mudou (regra não procura na lista) */
+  C.saveEv = (id, e, drop) => {
+    const gref = doc(db, 'grupos', C.gid);
+    return runTransaction(db, async t => {
+      const evs = ((await t.get(gref)).data().dados || {}).evs || [], i = evs.findIndex(x => x.id === id);
+      if (i < 0) throw new Error('jogo não existe mais');
+      const { conf, wait, no, ...novo } = e || {};
+      t.update(gref, { 'dados.evs': e ? evs.map((x, j) => j === i ? clean(novo) : x) : evs.filter((x, j) => j !== i), jogoPos: i });
+      (drop || []).forEach(k => t.delete(doc(gref, 'presencas', k)));
+    });
+  };
+  /* organizador: apaga as presenças que ficaram de um jogo excluído ou que mudou de dia */
+  C.dropPres = keys => { const b = writeBatch(db); keys.forEach(k => b.delete(doc(db, 'grupos', C.gid, 'presencas', k))); return b.commit(); };
+
   /* perfil do próprio usuário: quem eu sou na lista */
   /* quem não está na lista entra sozinho, com o próprio nome (as regras só deixam acrescentar a si mesmo) */
   C.addMe = (extra) => {
@@ -158,8 +187,21 @@ async function boot() {
       });
     });
   };
+  /* cada um preenche nível, posição e fixo por esporte no próprio perfil (membro comum não grava na lista de jogadores) */
+  C.setEsp = esp => updateDoc(doc(db, 'grupos', C.gid), { [`perfis.${C.user.uid}.esp`]: esp });
   C.setNick = apelido => updateDoc(doc(db, 'grupos', C.gid), { [`perfis.${C.user.uid}.apelido`]: apelido || deleteField() });
   /* qualquer pessoa do grupo pode pegar o placar; quem estava marcando é avisada e passa a só ver */
+  /* aviso no celular: pede permissão (só pelo botão), pega o token do Firebase Cloud Messaging e guarda em usuarios/{uid}.fcm,
+     que só a própria pessoa lê. Quem envia é a função em functions/ (plano Blaze). */
+  C.pushOn = async () => {
+    // pede primeiro, ainda dentro do toque (o iPhone exige); já liberado, só renova o token (o app chama a cada abertura)
+    if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') return false;
+    const M = await import(CDN + 'firebase-messaging.js');
+    if (!(await M.isSupported())) return false;
+    const token = await M.getToken(M.getMessaging(app), { vapidKey: window.QF_VAPID, serviceWorkerRegistration: await navigator.serviceWorker.ready });
+    await setDoc(doc(db, 'usuarios', C.user.uid), { fcm: arrayUnion(token) }, { merge: true });
+    return true;
+  };
   C.takeScore = () => updateDoc(doc(db, 'grupos', C.gid), { marcador: C.user.uid, marcadorEm: Date.now() });
   /* só organizador: visitante vira da galera */
   C.promote = uid => updateDoc(doc(db, 'grupos', C.gid), { [`perfis.${uid}.visitante`]: deleteField(), [`perfis.${uid}.jogo`]: deleteField() });
@@ -231,7 +273,7 @@ async function boot() {
     const core = {};
     for (const k in S) if (!LOCAL.includes(k) && !['ev', 'h', 'pres'].includes(k)) core[k] = S[k];
     // o apelido é só de exibição: o cadastro continua com o nome original
-    if (core.players) core.players = core.players.map(({ n0, ...p }) => n0 === undefined ? p : { ...p, n: n0 });
+    if (core.players) core.players = core.players.map(({ n0, espM, ...p }) => n0 === undefined ? p : { ...p, n: n0 });
     core.evs = (S.evs || []).map(({ conf, wait, no, ...e }) => e);
     const dias = {};
     for (const e of S.ev || []) (dias[e.d] = dias[e.d] || { ev: [], h: [] }).ev.push(e);
