@@ -1,5 +1,16 @@
 # Novidades do Quem Fica
 
+## Versão 0.6 · 14 de dezembro de 2026
+
+**Tudo dentro do jogo.** Toque num jogo e siga os passos: Presença, Chamada, Times e Placar, com Ranking e Regras do lado. Embaixo ficaram só **Jogos** e **Grupo**.
+
+- **Grupo como no WhatsApp:** uma lista só, com etiqueta de adm e o convite em cima.
+- **Pontos no ranking:** vitória vale 3, cada dia jogado vale 1, falta tira 2. Tem um ranking por jogo e um do grupo. O ranking de cada jogo conta só as partidas feitas a partir desta versão.
+- **Terminar partida** numa tela só: toque em quem venceu e ponha o placar se quiser.
+- **Convidado** entra direto na chamada, e quem chega atrasado perde a falta ao ser marcado como presente.
+
+---
+
 ## Versão 0.5 · 13 de dezembro de 2026
 
 **A maior atualização do Quem Fica até agora.** Pix no jogo, presença sem conta Google, avisos de jogo cancelado e vaga aberta, e um app mais organizado: a galera do grupo de um lado, quem está no jogo de hoje do outro.

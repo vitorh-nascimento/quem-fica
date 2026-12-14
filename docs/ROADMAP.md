@@ -8,7 +8,8 @@
 - **v0.4:** grupo compartilhado com login Google e Firebase.
   Link de convite pelo WhatsApp, cada um toca em **Vou / Não vou** no próprio celular, lista ao vivo,
   organizadores e jogadores com permissões diferentes, vários grupos por pessoa. O modo sem conta continua.
-- **v0.5 (agora):** Pix copia-e-cola, confirmar só com o nome, faixa Novidades, cancelar e editar jogo, posição por esporte, cor por esporte, sorteio aleatório, faltas corrigidas e testes automáticos. Detalhes em [NOVIDADES.md](NOVIDADES.md).
+- **v0.5:** Pix copia-e-cola, confirmar só com o nome, faixa Novidades, cancelar e editar jogo, posição por esporte, cor por esporte, sorteio aleatório, faltas corrigidas e testes automáticos. Detalhes em [NOVIDADES.md](NOVIDADES.md).
+- **v0.6 (agora):** tudo dentro do jogo (presença, chamada, times, placar, ranking e regras), abas Jogos e Grupo, pontos com faltas e fim de partida numa tela só.
 
 ## Próximo
 

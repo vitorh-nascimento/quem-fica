@@ -61,7 +61,7 @@ Ao mudar a lista de arquivos do app, suba o `VERSION` em `web/sw.js`.
 ## Instalar no celular
 
 - **iPhone (Safari):** Compartilhar › Adicionar à Tela de Início.
-- **Android (Chrome):** o app mostra um botão "Instalar" na Agenda, ou menu ⋮ › Instalar app.
+- **Android (Chrome):** o app mostra um botão "Instalar" na aba Jogos, ou menu ⋮ › Instalar app.
 
 No iPhone, instalar não é só atalho: o Safari apaga dados de sites que ficam 7 dias sem visita,
 mas não os de apps adicionados à tela de início.

@@ -42,7 +42,7 @@ const sheet = page => page.locator('#sheet');
 test('membro: Meu perfil salva chamando setEsp', async ({ page }) => {
   await abre(page);
   await page.locator('[data-act="tab:galera"]').click();
-  await page.locator('[data-act="grpo:g1"]').click();
+  await page.locator('[data-act="grpseg:ajustes"]').click();
   await page.getByRole('button', { name: /Meu perfil/ }).click();
   await page.locator('#pf-p-volei').fill('Levantadora');
   await sheet(page).getByRole('button', { name: 'Salvar' }).click();
@@ -60,7 +60,7 @@ test('membro: não vê botões de organizador; Editar/Cancelar só no jogo que c
   await page.getByRole('button', { name: /Vôlei do Org/ }).click();
   for (const b of ['Editar jogo', 'Cancelar jogo', 'Excluir este jogo']) await expect(page.getByRole('button', { name: b })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Fazer a chamada e começar o jogo' })).toBeHidden();
-  await page.getByRole('button', { name: '← Agenda' }).click();
+  await page.getByRole('button', { name: '← Jogos' }).click();
 
   await page.getByRole('button', { name: /Racha da Bia/ }).click();
   await expect(page.getByRole('button', { name: 'Editar jogo' })).toBeVisible();
@@ -244,7 +244,7 @@ test('novidades: primeira vez no aparelho e o que eu mesmo mudei não aparecem',
   await sheet(page).getByRole('button', { name: /Cancelar/ }).last().click();
   await sheet(page).getByRole('button', { name: 'Fechar' }).click();
   await page.evaluate(() => { QF_CLOUD.core.evs[0].cx = ['2026-12-10']; window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'data' } })); });
-  await page.getByRole('button', { name: '← Agenda' }).click();
+  await page.getByRole('button', { name: '← Jogos' }).click();
   await expect(page.locator('.ecard.cx')).toHaveCount(1);
   await expect(page.locator('.note.nov')).toHaveCount(0);
 });
@@ -258,4 +258,34 @@ test('aviso no celular: só pede permissão depois do toque no botão', async ({
   await page.getByRole('button', { name: 'Avisar no celular' }).click();
   await expect(page.locator('#view .note')).toContainText(['Pronto! Os avisos vão chegar no seu celular.']);
   expect(await calls(page, 'pushOn')).toHaveLength(1);
+});
+
+/* grupo com conta: eu (adm) vejo etiquetas, dou adm e acho quem entrou sem estar ligado a um nome */
+test('grupo: adm dá e tira adm, inclusive de quem não está ligado a um jogador', async ({ page }) => {
+  await page.addInitScript(() => {
+    let c; Object.defineProperty(window, 'QF_CLOUD', { configurable: true, get: () => c, set: v => {
+      c = v; v.group.membros.push('u-novo'); v.group.perfis['u-novo'] = { nome: 'Marcos', pid: null };
+      setTimeout(() => { v.setAdmin = (...a) => { v.calls.push(['setAdmin', ...a]); return Promise.resolve(); }; });
+    } });
+  });
+  await abre(page, true);
+  await page.locator('[data-act="tab:galera"]').click();
+  await expect(page.getByRole('button', { name: 'Copiar link' })).toBeVisible();
+  await expect(page.locator('.mem li', { hasText: 'Org' })).toContainText('criador · adm');
+  await page.locator('.mem').getByRole('button', { name: /Marcos/ }).click();
+  await sheet(page).getByRole('button', { name: 'Tornar adm' }).click();
+  expect(await calls(page, 'setAdmin')).toEqual([['setAdmin', 'u-novo', true]]);
+});
+
+test('membro: não convida nem gerencia; chamada sem botões de organizador', async ({ page }) => {
+  await abre(page);
+  await page.locator('[data-act="tab:galera"]').click();
+  await expect(page.getByRole('button', { name: 'Copiar link' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+ Novo jogador' })).toHaveCount(0);
+  await expect(page.locator('[data-act^="memb:"], [data-act^="editp:"]')).toHaveCount(0);
+  await page.locator('[data-act="tab:agenda"]').click();
+  await page.getByRole('button', { name: /Vôlei do Org/ }).click();
+  await page.locator('[data-act="step:chamada"]').click();
+  await expect(page.locator('#view')).toContainText('A chamada deste jogo ainda não foi feita.');
+  await expect(page.getByRole('button', { name: 'Fazer a chamada deste jogo' })).toHaveCount(0);
 });

@@ -5,7 +5,7 @@
 O Quem Fica é um **PWA estático**: HTML, CSS e JavaScript puros, sem framework e sem etapa de build.
 A Vercel só serve os arquivos da pasta `web/`. Toda a lógica roda no navegador.
 
-O app abre sempre na Agenda. A conta é opcional e a tela de entrada só aparece pra quem abre um convite ou pede pra entrar. No primeiro uso o app começa vazio; "Carregar exemplo" (aba Galera) usa só nomes inventados.
+O app abre sempre na lista de jogos. A conta é opcional e a tela de entrada só aparece pra quem abre um convite ou pede pra entrar. No primeiro uso o app começa vazio; "Carregar exemplo" (Grupo › Ajustes) usa só nomes inventados.
 
 Há dois modos:
 
@@ -53,10 +53,11 @@ Celular (Safari / Chrome)
 ## Como o `app.js` funciona
 
 - **Um estado só**, o objeto `S`, salvo inteiro em `localStorage['quemfica.v1']` a cada ação (`save()`).
-- **Renderização por string:** cada aba é uma função (`vAgenda`, `vGalera` (aba Grupo: cadastro, pessoas e backup), `vTimes` (quem está no jogo de hoje e sorteio), `vJogo`, `vStats`, `vRegras`) que devolve HTML. `render()` troca o conteúdo da tela.
+- **Renderização por string:** são duas abas, `vAgenda` (Jogos) e `vGalera` (Grupo: pessoas, ranking e ajustes), e `render()` troca o conteúdo da tela. Com um jogo aberto, `vEvento` mostra o passo `S.step`: Presença (`vPresenca`), Chamada (`presBlock`), Times (`vTimes`), Placar (`vJogo`), Ranking (`pontos` e `vStats`) e Regras (`vRegras`).
+- **Um jogo ao vivo por vez:** a chamada grava o id dele em `S.live` (zera no dia seguinte). Times, fila e placar são dele, e cada lance e partida guarda esse id em `jg`, usado no ranking do jogo.
 - **Um único ouvinte de clique:** todo botão tem `data-act="acao:arg1:arg2"`, e um `switch` decide o que fazer, depois `save()` e `render()`.
 - **Modais** são bottom sheets abertos com `openSheet(titulo, html)`.
-- **Voltar** (botão do Android e do navegador) usa a History API: fecha o modal, sai do jogo aberto, volta pra Agenda e, na Agenda, deixa sair do app.
+- **Voltar** (botão do Android e do navegador) usa a History API: fecha o modal, sai do jogo aberto, volta pra Jogos e, em Jogos, deixa sair do app.
 - **Migrações:** `migrate()` completa campos que versões antigas não tinham. Mudou o formato? Adicione o padrão ali, nunca apague campo.
 
 ### Modelo de dados (`S`)
@@ -70,7 +71,8 @@ Celular (Safari / Chrome)
 | `ev[]`, `h[]` | Lances (pontos e estatísticas) e histórico de partidas. |
 | `sp`, `per`, `rule`, `max`, `tgt{}`, `by2{}`, `dur{}` | Esporte atual e regras: jogadores por time, fila ou sorteio, vitórias seguidas, placar, vira de 2, tempo. |
 | `mix`, `pairs[]`, `house{}` | Times mistos, regras de dupla e regras da casa por esporte. |
-| `tab`, `evOpen`, `toast`, `noInstall` | Estado da interface. |
+| `live` | Id do jogo que está rolando hoje (vai pra nuvem). |
+| `tab`, `evOpen`, `step`, `toast`, `noInstall` | Estado da interface. |
 
 Presença é guardada em `pres`, por ocorrência do jogo: `pres["<idDoJogo>@aaaa-mm-dd"][idJogador] = {s: 'vai'|'nao', at, late}`.
 Jogo semanal ganha uma ocorrência nova toda semana, então a lista zera sozinha.
@@ -128,7 +130,8 @@ então nunca fala com o Firebase de verdade. Sobe sozinho o `python -m http.serv
 - Primeira vez: `npm install` e `npx playwright install chromium`.
 - Rodar: `npm test`. Um teste só: `npx playwright test -g "placar"`.
 - Cobre: agenda (criar, presença, cancelar/desfazer, excluir), chamada, quem está no jogo, sorteio (aleatório, fixos, ímpar,
-  menos de 2), editar jogo, placar e rodízio, corrigir/apagar partida, aba Grupo e posição por esporte, cor por esporte.
+  menos de 2), editar jogo, placar e rodízio, corrigir/apagar partida, aba Grupo e posição por esporte, cor por esporte, atrasado e convidado,
+  pontos do ranking, terminar partida com e sem placar.
 - Telas: `tests/telas/*.png` (Agenda, Times, Placar e Grupo em 375×812, claro e escuro), com data e sorteio fixos.
   Mudou o visual de propósito? Confira as imagens e rode `npm test -- --update-snapshots`.
 - Modo grupo: `tests/membro.spec.js` troca o `cloud.js` por um `QF_CLOUD` falso (organizador ou quem só joga) e confere o que aparece

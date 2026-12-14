@@ -35,9 +35,9 @@ const tsel=(id,v)=>`<select id="${id}">${TIMES.map(t=>`<option value="${t}" ${t=
 const hm=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-let S,pending=null,lastSide=null,galeraSub=false,grpOpen=false;
+let S,pending=null,lastSide=null,grpSeg='pessoas',grpSp='volei';
 
-function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],pairs:[],mix:false,house:{},tab:'agenda',toast:'',nid:1,eid:1,dia:today()});return s}
+function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],pairs:[],mix:false,house:{},live:null,step:'presenca',tab:'agenda',toast:'',nid:1,eid:1,dia:today()});return s}
 /* exemplo inventado, só pra quem tocar em "Carregar exemplo"; o primeiro uso começa vazio */
 function exemplo(){
   const s=emptyState();delete s.pres;
@@ -77,7 +77,7 @@ const JOGO='quemfica.jogo';
 {const j=new URLSearchParams(location.search).get('j');if(j&&/^e\w+$/.test(j))sessionStorage.setItem(JOGO,j);else if(invited)sessionStorage.removeItem(JOGO)}
 function askAccount(on){wantAccount=on;try{on?sessionStorage.setItem('quemfica.conta','1'):sessionStorage.removeItem('quemfica.conta')}catch(e){}}
 const hadGroup=()=>localStorage.getItem('quemfica.grupo')==='1';
-const LOCAL_KEYS=['tab','evOpen','noInstall','sf','stat','sp','evForm'];
+const LOCAL_KEYS=['tab','evOpen','step','noInstall','sf','stat','sp','evForm'];
 const QF=()=>window.QF_CLOUD;
 const ready=()=>inGroup&&QF().status==='ready';
 const admin=()=>!inGroup||(ready()&&QF().isAdmin());
@@ -86,7 +86,7 @@ const visitor=()=>ready()&&QF().isVisitor();
 const isV=p=>!!p.v;
 /* quem pode mexer no placar: sem nuvem, todo mundo; com nuvem, quem pegou a marcação (ou, se ninguém pegou, quem organiza) */
 const canScore=()=>{if(!ready())return true;const C=QF(),m=C.group.marcador;return m?m===C.user.uid:C.isAdmin()};
-const SCORE='add minus who pl st undo fin finq finok finmix score su sst sok clk clkr hed hw hst hok hapaga hapagaok'.split(' ');
+const SCORE='add minus who pl st undo fin finq finok finmix fw fok su sst clk clkr hed hw hst hok hapaga hapagaok'.split(' ');
 function save(){
   if(!inGroup){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
   const ui={};LOCAL_KEYS.forEach(k=>ui[k]=S[k]);try{localStorage.setItem('quemfica.ui',JSON.stringify(ui))}catch(e){}
@@ -158,7 +158,7 @@ function autoDia(){
   if(inGroup&&!(ready()&&QF().isAdmin()))return false;
   if(!S.dia){S.dia=t;return true}
   if(S.dia===t)return false;
-  dropVisitors();S.present=[];S.A=[];S.B=[];S.Q=[];S.st={a:0,b:0};newMatch();S.dia=t;return true;
+  dropVisitors();S.present=[];S.A=[];S.B=[];S.Q=[];S.st={a:0,b:0};S.live=null;newMatch();S.dia=t;return true;
 }
 function dropVisitors(){
   const used=new Set();
@@ -179,7 +179,7 @@ function openLinked(){
     if(!jogoTimer)jogoTimer=setTimeout(()=>{jogoTimer=0;if(sessionStorage.getItem(JOGO)===j&&ready()&&!evById(j)){sessionStorage.removeItem(JOGO);S.toast='Esse jogo não existe mais. Veja os próximos aqui na Agenda.';render()}},5000);
     return;
   }
-  sessionStorage.removeItem(JOGO);S.tab='agenda';S.evOpen=j;$('view').scrollTop=0;
+  sessionStorage.removeItem(JOGO);S.tab='agenda';S.evOpen=j;S.step='presenca';$('view').scrollTop=0;
 }
 window.addEventListener('qfcloud',ev=>{
   const C=QF(),t=ev.detail.type;
@@ -207,6 +207,8 @@ const by2=()=>!!(S.by2&&S.by2[S.sp]);
 const scoreK=()=>sp().stats[0][0];
 const statN=k=>(sp().stats.find(x=>x[0]===k)||[k,k])[1];
 const sc=side=>S.ev.filter(e=>e.m===S.m&&e.sc&&e.side===side).reduce((t,e)=>t+e.v,0);
+const doJogo=()=>S.live?{jg:S.live}:{};
+const liveEv=()=>S.live&&evById(S.live);
 const sideOf=id=>S.A.includes(id)?'a':S.B.includes(id)?'b':null;
 /* posição e fixo por esporte: o que a pessoa preencheu (espM) > o que o organizador cadastrou (esp) > o cadastro antigo */
 /* o cadastro antigo (uma posição só) vale pro esporte principal do grupo: o dos jogos da agenda, ou vôlei */
@@ -277,23 +279,24 @@ function makePlan(w){
   return p;
 }
 function applyPlan(p){
-  S.h.unshift({m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,d:today(),...(p.u?{u:p.u}:{})});
+  S.h.unshift({m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,d:today(),...(p.u?{u:p.u}:{}),...doJogo()});
   S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;newMatch();
 }
 function finish(w){plan=makePlan(w);openFinish(plan)}
 function addScore(side,v){
-  const k=scoreK();S.ev.push({id:S.eid++,m:S.m,sp:S.sp,d:today(),side,k,v,sc:1,pid:null,t:hm()});
+  const k=scoreK();S.ev.push({id:S.eid++,m:S.m,sp:S.sp,d:today(),side,k,v,sc:1,pid:null,t:hm(),...doJogo()});
   pending=S.eid-1;lastSide=side;save();render();openWho(side);
 }
 function addStat(pid,k,v){
   const side=sideOf(pid),isSc=k===scoreK()&&side;
-  S.ev.push({id:S.eid++,m:S.m,sp:S.sp,d:today(),side,k,v,sc:isSc?1:0,pid,t:hm()});
+  S.ev.push({id:S.eid++,m:S.m,sp:S.sp,d:today(),side,k,v,sc:isSc?1:0,pid,t:hm(),...doJogo()});
   if(isSc)lastSide=side;save();closeSheet();render();
 }
 function togglePres(id){
   const N=S.per;
   if(S.present.includes(id)){['present','A','B','Q'].forEach(k=>S[k]=S[k].filter(x=>x!==id))}
-  else{S.present.push(id);const t=S.A.length<=S.B.length?['A','B']:['B','A'],k=t.find(k=>S[k].length<N);S[k||'Q'].push(id)}
+  else{const e=liveEv();if(e){derive(e);if(!e.conf.includes(id)&&!e.wait.includes(id))setPres(e,id,'vai');setNf(occ(e),id,false)}
+    S.present.push(id);const t=S.A.length<=S.B.length?['A','B']:['B','A'],k=t.find(k=>S[k].length<N);S[k||'Q'].push(id)}
   save();render();
 }
 
@@ -334,8 +337,7 @@ function vJogo(){
 function vTimes(){
   const N=S.per,today_=S.h.filter(h=>h.d===today()&&h.sp===S.sp),n=S.present.length,cabe=Math.floor(n/2),sizes=[...new Set([2,3,4,5,6,N])].sort((a,b)=>a-b);
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
-  ${presBlock()}
-  <h2 class="adm">Times</h2>
+  <h2 class="adm" style="margin-top:0">Times</h2>
   <div class="adm thead"><label for="tsize">Times de</label><select id="tsize">${sizes.map(v=>`<option value="${v}" ${v===N?'selected':''}>${v}x${v}</option>`).join('')}</select></div>
   ${cabe>=2&&cabe<N?`<div class="note adm"><span>${n} presentes: dá ${cabe}x${cabe}.</span><button class="btn sm lime" data-act="size:${cabe}">Jogar ${cabe}x${cabe}</button></div>`:''}
   <div class="teams">${teamCard('a')}${teamCard('b')}</div>
@@ -368,23 +370,11 @@ function vGate(){
     <div class="gate-acts">${(C.grupos||[]).length?`<button class="btn" data-act="grps">Voltar pra um grupo meu</button>`:''}<button class="btn" data-act="uselocal">Voltar pra Agenda</button><button class="btn" data-act="signout">Sair da conta (${esc(C.user.email)})</button></div>`}
   return hero('');
 }
-function vGrupo(){
-  const C=QF(),g=C.group,adm=C.isAdmin(),me=C.user.uid;
-  const role=u=>u===g.dono?'dono':g.admins.includes(u)?'organiza':'joga';
-  const ms=g.membros.map(u=>({u,...(g.perfis[u]||{nome:'?'})})).sort((a,b)=>(a.u===g.dono?-1:0)-(b.u===g.dono?-1:0)||nomeDe(a).localeCompare(nomeDe(b),'pt-BR'));
-  const msg=`Entra no grupo ${g.nome} no Quem Fica pra confirmar presença nos jogos: ${C.inviteUrl()}`;
-  return `<h2>Contas no grupo <small>${ms.length} ${ms.length>1?'pessoas':'pessoa'}</small></h2>
-  ${adm?`<p class="explain" style="margin-bottom:8px">Mande o link no grupo do WhatsApp. Quem abrir entra com o Google e já confirma presença.</p>
-  <div class="grid2"><button class="btn" data-act="copylink">Copiar link</button><a target="_blank" rel="noopener" class="btn lime" href="https://wa.me/?text=${encodeURIComponent(msg)}">Mandar no WhatsApp</a></div>`:''}
-  <ul class="list mem">${ms.map(m=>`<li>${m.foto?`<img src="${esc(m.foto)}" alt="" width="36" height="36" referrerpolicy="no-referrer">`:`<i>${first(nomeDe(m)).charAt(0)}</i>`}<span><b>${esc(nomeDe(m))}${m.u===me?' (você)':''}</b><small>${apelido(m)?esc(m.nome)+' · ':''}${role(m.u)} · ${m.pid?`na lista como ${nm(m.pid)}`:'sem jogador ligado'}</small></span>${adm&&m.u!==me&&m.u!==g.dono?`<button class="btn sm" data-act="memb:${m.u}">Gerenciar</button>`:m.u===me?`<button class="btn sm" data-act="pickme">Quem sou eu</button>`:''}</li>`).join('')}</ul>
-  <button class="btn" style="width:100%;margin-top:10px" data-act="nick">${apelido(g.perfis[me])?'Mudar meu apelido':'Escolher meu apelido'}</button>
-  <div class="row" style="margin-top:10px">${adm?'<button class="btn sm" data-act="newinv">Trocar link de convite</button>':''}${C.isOwner()?'':'<button class="btn sm" data-act="leave">Sair do grupo</button>'}<button class="btn sm" data-act="signout">Sair da conta</button></div>`;
-}
 const takenPids=()=>new Set(Object.entries(QF().group.perfis).filter(([u,p])=>u!==QF().user.uid&&p&&p.pid).map(([u,p])=>p.pid));
 const freePlayers=()=>{const t=takenPids();return S.players.filter(p=>!isV(p)&&!t.has(p.id)).sort(byName)};
 /* quem só joga entra na lista com o nome do Google, sem precisar de quem organiza */
 function joinList(){
-  QF().addMe().then(()=>{S.toast='Pronto, você está na lista de jogadores. Quer um apelido? Aba Grupo › toque no nome do grupo.';render()})
+  QF().addMe().then(()=>{S.toast='Pronto, você está na lista de jogadores. Quer um apelido? Aba Grupo › Ajustes.';render()})
     .catch(e=>{console.error(e);S.toast='Não deu pra te colocar na lista. Confira a internet e toque em “Entrar na lista”.';render()});
 }
 function openPickMe(){
@@ -439,10 +429,10 @@ function openKick(uid){
 }
 function openMember(uid){
   const C=QF(),g=C.group,m=g.perfis[uid]||{nome:'?'},isA=g.admins.includes(uid);
-  openSheet('Gerenciar',`<h3>${esc(nomeDe(m))}</h3><p>${isA?'Organiza o grupo: pode mudar tudo.':'Joga: confirma presença e vê tudo, mas não muda nada.'}</p>
+  openSheet('Gerenciar',`<h3>${esc(nomeDe(m))}</h3><p>${isA?'É adm do grupo: pode mudar tudo.':'Joga: confirma presença e vê tudo, mas não muda nada.'}</p>
   <form class="evf" id="mf"><input type="hidden" id="mf-u" value="${esc(uid)}"><label class="w">Na lista de jogadores é<select id="mf-p"><option value="">Ninguém</option>${[...S.players].sort(byName).map(p=>`<option value="${p.id}" ${p.id===m.pid?'selected':''}>${esc(p.n)}</option>`).join('')}</select></label>
   <div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn lime" type="submit">Salvar</button></div></form>
-  <div class="grid2"><button class="btn" data-act="admin:${uid}:${isA?0:1}">${isA?'Tirar de organizador':'Tornar organizador'}</button><button class="btn" data-act="kick:${uid}">Tirar do grupo</button></div>`);
+  <div class="grid2"><button class="btn" data-act="admin:${uid}:${isA?0:1}">${isA?'Tirar adm':'Tornar adm'}</button><button class="btn" data-act="kick:${uid}">Tirar do grupo</button></div>${m.pid&&S.players.some(p=>p.id===m.pid)?`<button class="btn" style="width:100%;margin-top:8px" data-act="editp:${m.pid}">Editar posição, mensalidade e faltas</button>`:''}`);
 }
 function accountBox(){
   const C=QF();
@@ -450,59 +440,79 @@ function accountBox(){
   return`<h2>Grupo <small>opcional</small></h2><p class="explain" style="margin-bottom:8px">Entre com o Google pra criar um grupo e a galera confirmar presença pelo próprio celular.</p><button class="btn gbtn" style="width:100%" data-act="gocloud">${GICON}Entrar com Google</button>`;
 }
 const where=id=>{const s=sideOf(id);if(s)return`<span class="tag ${s}">${SIDE[s]}</span>`;const q=S.Q.indexOf(id);return q>=0?`<span class="tag q">fila ${q+1}º</span>`:''};
-const presRow=p=>{const on=S.present.includes(p.id),ord=S.present.indexOf(p.id)+1;return`<li><button class="check ${on?'on':''}" data-act="pres:${p.id}" aria-pressed="${on}" aria-label="${on?'Marcar ausente':'Marcar presente'}: ${esc(p.n)}">${on?ord+'º':''}</button><button class="nm" data-act="editp:${p.id}">${esc(p.n)} ${on?where(p.id):''}<small>${[esc(ft(p).p),ft(p).fx?'fixo':'',p.mensal?'mensalista':''].filter(Boolean).join(' · ')}</small></button></li>`};
-/* quem está no jogo de hoje: fica na aba Times, logo antes do sorteio */
+const presRow=p=>{const on=S.present.includes(p.id),ord=S.present.indexOf(p.id)+1;return`<li><button class="check ${on?'on':''}" data-act="pres:${p.id}" aria-pressed="${on}" aria-label="${on?'Marcar ausente':'Marcar presente'}: ${esc(p.n)}">${on?ord+'º':''}</button><button class="nm" data-act="editp:${p.id}">${esc(p.n)} ${on?where(p.id):''}<small>${[p.v?'convidado':'',esc(ft(p).p),ft(p).fx?'fixo':'',p.mensal?'mensalista':''].filter(Boolean).join(' · ')}</small></button></li>`};
+/* quem está no jogo de hoje: passo Chamada */
 function presBlock(){
   const pres=S.present.map(P),abs=S.players.filter(p=>!isV(p)&&!S.present.includes(p.id)).sort(byName);
   return`<div class="adm"><h2 style="margin-top:0">Quem está no jogo <small>${pres.length}</small></h2>
-  <ul class="list who">${pres.map(presRow).join('')||`<li class="empty">${S.players.length?'Ninguém marcado ainda. Abra o jogo na Agenda e faça a chamada, ou toque em quem chegou aqui embaixo.':'Ninguém cadastrado ainda.'}</li>`}</ul>
+  <ul class="list who">${pres.map(presRow).join('')||`<li class="empty">${S.players.length?'Ninguém marcado ainda. Toque em quem chegou aqui embaixo.':'Ninguém cadastrado ainda.'}</li>`}</ul>
   <details class="more" id="chegou"${pres.length?'':' open'}><summary>Chegou mais alguém?${abs.length?` <small>${abs.length} do grupo</small>`:''}</summary>
   ${abs.length?`<ul class="list who">${abs.map(presRow).join('')}</ul>`:''}
-  <button class="btn" style="width:100%;margin-top:8px" data-act="newp:1">+ Pessoa nova</button></details></div>`;
+  <button class="btn" style="width:100%;margin-top:8px" data-act="newp:1">+ Pessoa nova</button></details>
+  <button class="btn" style="width:100%;margin-top:8px" data-act="guest">+ Convidado (não é do grupo)</button></div>`;
 }
-/* lista de jogadores do grupo, com a posição do esporte escolhido lá em cima */
-function rosterList(){
-  const todos=S.players.filter(p=>!isV(p)).sort(byName),me=ready()?QF().myPid():0,adm=!member();
-  const li=p=>{const f=ft(p),fu=furosOf(p.id),info=[esc(f.p),f.fx?'fixo':'',adm&&p.mensal?'mensalista':'',adm&&fu?`<span class="furo">${fu} falta${fu>1?'s':''}</span>`:''].filter(Boolean).join(' · ');
-    const act=adm?`editp:${p.id}`:p.id===me?'meu':'',inner=`${esc(p.n)}${p.id===me?' (você)':''}<small>${info}</small>`;
-    return`<li>${act?`<button class="nm" data-act="${act}">${inner}</button>`:`<span class="nm">${inner}</span>`}</li>`};
-  return`<h2>Jogadores <small>${todos.length} · ${sp().n}</small></h2>
-  <ul class="list who roster">${todos.map(li).join('')||`<li class="empty">${adm?'Ninguém cadastrado ainda. Toque em “+ Novo jogador”.':'Quem organiza ainda não cadastrou ninguém.'}</li>`}</ul>
-  <p class="explain" style="margin-top:8px">${adm?'Toque no nome pra mudar a posição em cada esporte, ou tirar do grupo.':'Toque no seu nome pra mudar sua posição em cada esporte.'} Troque o esporte lá em cima pra ver os outros.</p>`;
+/* pontos do ranking: vitória +3, dia que jogou +1, falta -2. Com jg, conta só aquele jogo */
+function pontos(jg){
+  return S.players.filter(p=>jg||!isV(p)).map(p=>{
+    const hs=S.h.filter(h=>(!jg||h.jg===jg)&&(h.a.includes(p.id)||h.b.includes(p.id)));
+    const v=hs.filter(h=>h[h.w].includes(p.id)).length,dias=new Set(hs.map(h=>(h.jg||'')+h.d)).size;
+    const f=jg?presKeys(jg).filter(k=>{const r=S.pres[k][p.id];return r&&(r.nf||r.late)}).length:furosOf(p.id);
+    return{n:p.n,v,dias,f,t:v*3+dias-f*2};
+  }).filter(r=>r.dias||r.f).sort((a,b)=>b.t-a.t||a.f-b.f||a.n.localeCompare(b.n,'pt-BR'));
 }
-/* aba Grupo, com conta: primeiro a lista dos meus grupos */
-function vGrupos(){
-  const C=QF(),gs=C.grupos||[];
-  return`<h2 style="margin-top:0">Meus grupos <small>${gs.length}</small></h2>
-  <ul class="list ci">${gs.map(g=>`<li><button class="mk ${g===C.gid?'vai':''}" data-act="grpo:${g}"><span>${esc((C.nomes||{})[g]||'Grupo')}</span><em>${g===C.gid?'aberto ›':'›'}</em></button></li>`).join('')}</ul>
-  <p class="explain" style="margin-top:8px">Toque num grupo pra ver as pessoas. Ao abrir outro grupo, a Agenda e os times passam a ser os dele.</p>
-  <button class="btn dark" style="width:100%;margin-top:12px" data-act="newgrp">Criar outro grupo</button>
-  <button class="btn" style="width:100%;margin-top:8px" data-act="signout">Sair da conta</button>`;
+function tabelaPontos(jg){
+  const l=pontos(jg);
+  return`<div class="scroll" tabindex="0" role="region" aria-label="Pontos"><table><thead><tr><th>Jogador</th><th>Pontos</th><th>Vitórias</th><th>Dias</th><th>Faltas</th></tr></thead><tbody>${l.map((r,i)=>`<tr><td>${i+1}. ${esc(r.n)}</td><td><b>${r.t}</b></td><td>${r.v}</td><td>${r.dias}</td><td>${r.f?`<span class="furo">${r.f}</span>`:0}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Aparece depois da primeira partida.</td></tr>'}</tbody></table></div>
+  <p class="explain" style="margin-top:6px">Vitória vale 3, cada dia jogado vale 1, falta tira 2.</p>`;
 }
-function vGalera(){
-  const toast=S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:'';
-  if(ready()){
-    const C=QF();
-    if(!grpOpen)return toast+vGrupos();
-    return`${toast}<button class="btn sm" data-act="grpback" style="margin-bottom:12px">← Meus grupos</button>
-    <h2 style="margin-top:0">${esc(C.group.nome)}</h2>${joinNote()}
-    ${C.myPid()?`<button class="navrow" data-act="meu"><span><b>Meu perfil</b><small>Sua posição em cada esporte</small></span><i>›</i></button>`:''}
-    ${member()?'':'<button class="btn dark" style="width:100%" data-act="newp">+ Novo jogador</button>'}
-    ${rosterList()}
-    <details class="more"><summary>Convite, contas e apelido</summary>${vGrupo()}</details>
-    ${admin()?`<h2>Backup</h2><div class="row"><button class="btn sm" data-act="backup">Salvar backup</button></div>`:''}`;
-  }
-  if(!grpOpen)return`${toast}<h2 style="margin-top:0">Meus grupos</h2>
-  <ul class="list ci"><li><button class="mk vai" data-act="grpo:local"><span>Galera deste aparelho</span><em>${S.players.filter(p=>!isV(p)).length} jogadores ›</em></button></li></ul>
-  ${HAS_CLOUD?accountBox():''}
+/* aba Grupo, no jeito do WhatsApp: pessoas com etiqueta de adm, ranking e ajustes */
+function grupoPessoas(){
+  const nuvem=ready(),C=nuvem?QF():null,g=nuvem?C.group:null,adm=!member(),meu=nuvem?C.myPid():0;
+  const contaDe=id=>nuvem?ownerOfPid(id):undefined;
+  const peso=u=>!u?3:u===g.dono?0:g.admins.includes(u)?1:2;
+  const selo=u=>!u?'<span></span>':u===g.dono?'<span class="tag q">criador · adm</span>':g.admins.includes(u)?'<span class="tag q">adm</span>':'<span></span>';
+  const linha=(inicial,titulo,sub,act,tag)=>`<li><i>${esc(inicial)}</i>${act?`<button class="nm" data-act="${act}">`:'<span class="nm">'}<b>${titulo}</b><small>${sub}</small>${act?'</button>':'</span>'}${tag}</li>`;
+  const todos=S.players.filter(p=>!isV(p)).sort((a,b)=>(nuvem?peso(contaDe(a.id))-peso(contaDe(b.id)):0)||byName(a,b));
+  const itens=todos.map(p=>{const u=contaDe(p.id),eu=p.id===meu,f=ft(p,mainSp()),fu=furosOf(p.id);
+    const sub=[nuvem&&!u?'ainda sem conta no app':'',esc(f.p),f.fx?'fixo':'',adm&&p.mensal?'mensalista':'',adm&&fu?`<span class="furo">${fu} falta${fu>1?'s':''}</span>`:''].filter(Boolean).join(' · ');
+    // adm toca pra gerenciar quem tem conta, ou editar o cadastro; quem só joga, só o próprio nome
+    const act=adm?(u&&u!==C.user.uid&&u!==g.dono?'memb:'+u:'editp:'+p.id):eu?'meu':'';
+    return linha(p.n.charAt(0),esc(p.n)+(eu?' (você)':''),sub,act,nuvem?selo(u):'<span></span>')});
+  // entrou pelo convite e ainda não está ligado a um nome da lista
+  if(nuvem)g.membros.filter(u=>!todos.some(p=>p.id===(g.perfis[u]||{}).pid)&&!(g.perfis[u]||{}).visitante).forEach(u=>{const n=nomeDe(g.perfis[u]),eu=u===C.user.uid;
+    itens.push(linha(n.charAt(0),esc(n)+(eu?' (você)':''),'sem jogador ligado',eu?'pickme':adm&&u!==g.dono?'memb:'+u:'',selo(u)))});
+  const msg=nuvem?`Entra no grupo ${g.nome} no Quem Fica pra confirmar presença nos jogos: ${C.inviteUrl()}`:'';
+  return`${joinNote()}${nuvem&&adm?`<div class="grid2"><button class="btn" data-act="copylink">Copiar link</button><a target="_blank" rel="noopener" class="btn lime" href="https://wa.me/?text=${encodeURIComponent(msg)}">Convidar no WhatsApp</a></div>`:''}
+  ${adm?'<button class="btn dark" style="width:100%;margin-top:8px" data-act="newp">+ Novo jogador</button>':''}
+  <ul class="list mem roster" style="margin-top:10px">${itens.join('')||`<li class="empty">${adm?'Ninguém cadastrado ainda. Toque em “+ Novo jogador”.':'Quem organiza ainda não cadastrou ninguém.'}</li>`}</ul>
+  <p class="explain" style="margin-top:8px">${adm?(nuvem?'Toque numa pessoa pra editar, dar ou tirar adm, ou remover.':'Toque numa pessoa pra editar ou remover.'):'Toque no seu nome pra mudar sua posição em cada esporte.'}</p>`;
+}
+function grupoRanking(){
+  const sp0=S.sp;S.sp=grpSp;const stats=vStats();S.sp=sp0;
+  return`<h2 style="margin-top:0">Pontos</h2>${tabelaPontos()}<h2>Estatísticas</h2>
+  <div class="chips">${Object.entries(SP).map(([k,v])=>`<button class="chip ${grpSp===k?'on':''}" data-act="grpsp:${k}">${v.n}</button>`).join('')}</div>${stats}`;
+}
+function grupoAjustes(){
+  const nav=(act,t,s)=>`<button class="navrow" data-act="${act}"><span><b>${t}</b>${s?`<small>${s}</small>`:''}</span><i>›</i></button>`;
+  if(ready()){const C=QF(),adm=C.isAdmin();
+    return`${C.myPid()?nav('meu','Meu perfil','Sua posição em cada esporte'):''}
+    ${nav('nick','Meu apelido','Como você aparece no grupo')}
+    ${nav('pickme','Quem sou eu','Qual nome da lista é você')}
+    ${nav('grps','Meus grupos','Trocar ou criar outro')}
+    ${adm?nav('newinv','Trocar link de convite','O link antigo para de funcionar')+nav('backup','Salvar backup','Baixa um arquivo com tudo'):''}
+    ${C.isOwner()?'':nav('leave','Sair do grupo','')}
+    ${nav('signout','Sair da conta','')}`}
+  return`${HAS_CLOUD?accountBox():''}
   <h2>Dados do app <small>só neste aparelho</small></h2>
   <div class="row"><button class="btn sm" data-act="backup">Salvar backup</button><button class="btn sm" data-act="restore">Restaurar backup</button></div>
   <div class="row" style="margin-top:8px"><button class="btn sm" data-act="demo">Carregar exemplo</button><button class="btn sm" data-act="wipe">Apagar tudo</button></div>
   <input type="file" id="restore" accept="application/json,.json" hidden>`;
-  return `${toast}<button class="btn sm" data-act="grpback" style="margin-bottom:12px">← Meus grupos</button>
-  <h2 style="margin-top:0">Galera deste aparelho</h2>
-  <button class="btn dark" style="width:100%" data-act="newp">+ Novo jogador</button>
-  ${rosterList()}`;
+}
+function vGalera(){
+  const toast=S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:'';
+  return`${toast}<h2 style="margin-top:0">${ready()?esc(QF().group.nome):'Galera deste aparelho'} <small>${S.players.filter(p=>!isV(p)).length} jogadores</small></h2>
+  <div class="seg gseg">${[['pessoas','Pessoas'],['ranking','Ranking'],['ajustes','Ajustes']].map(([k,t])=>`<button class="${grpSeg===k?'on':''}" data-act="grpseg:${k}">${t}</button>`).join('')}</div>
+  ${{pessoas:grupoPessoas,ranking:grupoRanking,ajustes:grupoAjustes}[grpSeg]()}`;
 }
 let pendingRestore=null;
 function exportBackup(){
@@ -521,8 +531,8 @@ document.addEventListener('change',ev=>{
     openConfirm('Restaurar backup?',`${d.players.length} jogadores e ${d.evs.length} jogos. O que está no app agora é substituído.`,'restoreok','Restaurar');
   });
 });
-function vStats(){
-  const scope=S.sf==='hoje'?e=>e.d===today():()=>true;
+function vStats(jg){
+  const scope=x=>(S.sf!=='hoje'||x.d===today())&&(!jg||x.jg===jg);
   const ev=S.ev.filter(e=>e.sp===S.sp&&e.pid&&scope(e)),hs=S.h.filter(h=>h.sp===S.sp&&scope(h));
   const keys=sp().stats.map(x=>x[0]);
   const rows=S.players.map(p=>{const r={id:p.id,n:p.n,j:0,v:0};keys.forEach(k=>r[k]=0);ev.filter(e=>e.pid===p.id).forEach(e=>r[e.k]+=e.v);hs.forEach(h=>{const s=h.a.includes(p.id)?'a':h.b.includes(p.id)?'b':null;if(s){r.j++;if(h.w===s)r.v++}});return r}).filter(r=>r.j||keys.some(k=>r[k]));
@@ -606,7 +616,7 @@ const names=ids=>ids.length?ids.map(nm).join(', '):'ninguém';
 function openEvForm(o){
   openSheet(o?'Editar jogo':'Novo jogo',`<h3>${o?'Editar jogo':'Novo jogo'}</h3><p>${o?'Se mudar o dia, as confirmações começam do zero e a galera confirma de novo.':'Fixo toda semana ou avulso. Depois é só marcar quem vai.'}</p><form class="evf" id="evf" data-rep="sem" data-pay="free" data-edit="${o?o.id:''}">
     ${o?'':inGroup&&member()?`<p class="explain w">${convTxt(QF().group.nome,QF().group.membros.length)}</p>`:inGroup?`<label class="w">Grupo<select id="ef-grupo"><option value="${esc(QF().gid)}">${esc(QF().group.nome)}</option></select></label>
-    <p class="explain w" id="ef-conv">${convTxt(QF().group.nome,QF().group.membros.length)}</p>`:'<p class="explain w">Esse jogo fica só neste aparelho. Pra convidar todo mundo de uma vez, crie um grupo em Grupo › Grupo e backup.</p>'}
+    <p class="explain w" id="ef-conv">${convTxt(QF().group.nome,QF().group.membros.length)}</p>`:'<p class="explain w">Esse jogo fica só neste aparelho. Pra convidar todo mundo de uma vez, crie um grupo em Grupo › Ajustes.</p>'}
     <label class="w">Nome<input id="ef-n" required maxlength="32" placeholder="Ex.: Vôlei de terça"></label>
     <label>Esporte<select id="ef-sp">${Object.entries(SP).map(([k,v])=>`<option value="${k}" ${k===S.sp?'selected':''}>${v.n}</option>`).join('')}</select></label>
     <label>Repete<select id="ef-rep"><option value="sem">Toda semana</option><option value="uma">Uma vez</option></select></label>
@@ -651,6 +661,9 @@ function openCheckin(e){
   <ul class="list ci">${todos.map((id,i)=>{const off=ciOff.includes(id),esp=e.wait.includes(id);return`<li><button class="cib ${off?'off':''}" data-act="ci:${e.id}:${id}"><b>${i+1}</b><span>${nm(id)}${esp?' <small>(na espera)</small>':''}</span><em>${off?(esp?'Não veio':'Faltou'):'Chegou'}</em></button></li>`}).join('')}</ul>
   <div class="grid2" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn dark" data-act="ciok:${e.id}">Começar com ${came.length}</button></div>`);
 }
+function openGuest(){
+  openSheet('Convidado',`<h3>Convidado</h3><p>Entra só neste jogo, no fim da fila.</p><form class="evf" id="gst"><label class="w">Nome<input id="gst-n" required maxlength="24" autocomplete="off" enterkeyhint="done"></label><div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn lime" type="submit">Adicionar</button></div></form>`);
+}
 function openPair(){
   const opts=sel=>S.players.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.n)}</option>`).join('');
   openSheet('Regra de dupla',`<h3>Regra de dupla</h3><p>“Juntos” vale quando der (por causa dos fixos e dos times mistos); “separados” vale sempre.</p>
@@ -663,7 +676,7 @@ function openMark(e){
   sheetRefresh=()=>{const e2=evById(e.id);if(e2&&sheet.classList.contains('on')){derive(e2);openMark(e2)}};
   const lab={vai:'Vai',espera:'Na espera',nao:'Não vai','':'Sem resposta'},keep=sheet.firstElementChild?sheet.firstElementChild.scrollTop:0;
   openSheet('Marcar presença',`<h3>Quem vai no ${esc(e.n)}?</h3><p>Toque pra alternar entre vai, não vai e sem resposta. ${e.vagas>0?`Lotou? Vai pra espera. ${e.conf.length} de ${e.vagas} confirmados.`:`${e.conf.length} confirmados, sem limite de vagas.`}</p>
-  <form class="evf" id="vf" style="margin-bottom:10px"><input type="hidden" id="vf-e" value="${e.id}"><label class="w">Visitante (quem não é do grupo)<input id="vf-n" maxlength="24" placeholder="Nome do visitante" autocomplete="off"></label><div class="acts"><button class="btn lime" type="submit">Adicionar visitante</button></div></form>
+  <form class="evf" id="vf" style="margin-bottom:10px"><input type="hidden" id="vf-e" value="${e.id}"><label class="w">Convidado (quem não é do grupo)<input id="vf-n" maxlength="24" placeholder="Nome do convidado" autocomplete="off"></label><div class="acts"><button class="btn lime" type="submit">Adicionar convidado</button></div></form>
   ${S.players.length?`<ul class="list ci">${[...S.players].filter(p=>!isV(p)||p.vev===e.id).sort(byName).map(p=>{const st=markState(e,p.id);return`<li><button class="mk ${st}" data-act="mk:${e.id}:${p.id}"><span>${esc(p.n)}</span><em>${lab[st]}</em></button></li>`}).join('')}</ul>`:'<p class="empty">Cadastre a galera na aba Grupo primeiro.</p>'}
   <button class="btn dark" style="width:100%;margin-top:12px" data-act="close">Pronto</button>`);
   if(sheet.firstElementChild)sheet.firstElementChild.scrollTop=keep;
@@ -700,7 +713,7 @@ function openPlayer(id,here){
     ${espFields(id?p:null,id&&p.espM?`${esc(p.n)} preencheu o próprio perfil nesse esporte, e é ele que vale.`:'')}
     <label>Times mistos<select id="pf-g"><option value="">Não informar</option><option value="F" ${p.g==='F'?'selected':''}>Mulher</option><option value="M" ${p.g==='M'?'selected':''}>Homem</option></select></label>
     <label class="ck"><input type="checkbox" id="pf-m" ${p.mensal?'checked':''}> Mensalista</label>
-    <div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn lime" type="submit">${id?'Salvar':'Adicionar'}</button></div></form>${id&&p.v?`<button class="btn" style="width:100%;margin-top:8px" data-act="vprom:${id}">Passar pra galera (deixa de ser visitante)</button>`:''}${id?furoBox(id)+removeButton(id):''}`);
+    <div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn lime" type="submit">${id?'Salvar':'Adicionar'}</button></div></form>${id&&p.v?`<button class="btn" style="width:100%;margin-top:8px" data-act="vprom:${id}">Passar pra galera (deixa de ser convidado)</button>`:''}${id?furoBox(id)+removeButton(id):''}`);
 }
 function teamCard(s){const t=s==='a'?S.A:S.B,N=S.per;return`<div class="card ${s}"><h3>${SIDE[s]}</h3><p>${S.st[s]?S.st[s]+(S.st[s]>1?' seguidas':' seguida'):'sem vitória ainda'}${t.length<N&&S.Q.length?` · ${N-t.length>1?'faltam':'falta'} ${N-t.length}`:''}</p><ul class="list">${t.map(id=>`<li><span>${nm(id)}</span>${ft(id).p?`<small class="pos">${esc(ft(id).p)}</small>`:''}</li>`).join('')||'<li class="empty">vazio</li>'}</ul></div>`}
 function openDrawChoice(){
@@ -716,7 +729,7 @@ function openDrawn(modo){
   const fica=`${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila`;
   openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
   <div class="teams" style="margin-bottom:12px">${teamCard('a')}${teamCard('b')}</div>
-  <div class="grid2"><button class="btn" data-act="draw${modo?':'+modo:''}">Sortear de novo</button><button class="btn dark" data-act="tab:jogo">Bora jogar</button></div>`);
+  <div class="grid2"><button class="btn" data-act="draw${modo?':'+modo:''}">Sortear de novo</button><button class="btn dark" data-act="step:placar">Bora jogar</button></div>`);
 }
 function openFinish(p){
   const res=placar(Math.max(p.sa,p.sb),Math.min(p.sa,p.sb),p.u),titulo=`${SIDE[p.w]} venceu ${res}`;
@@ -732,12 +745,6 @@ function openFinish(p){
   <div class="grid2"><button class="btn" data-act="close">Voltar ao jogo</button><button class="btn dark" data-act="finok">Confirmar rodízio</button></div>`);
 }
 
-function openWinner(){
-  openSheet('Terminar partida',`<h3>Quem venceu?</h3>
-  <div class="grid2"><button class="btn win-a" data-act="fin:a">${SIDE.a}</button><button class="btn win-b" data-act="fin:b">${SIDE.b}</button></div>
-  <button class="btn" style="width:100%;margin-top:8px" data-act="score">Anotar o placar${porSets()?' em sets':''}</button>
-  <button class="btn" style="width:100%;margin-top:8px" data-act="close">Voltar ao jogo</button>`);
-}
 /* corrigir uma partida que já terminou: vencedor e placar */
 let hd=null;
 function openHist(){
@@ -757,23 +764,25 @@ function histLabel(){
   const ok=$('hs-ok');if(!ok)return;const{a,b}=hd,emp=a===b&&a>0;ok.disabled=emp;ok.textContent=emp?'Empate não vale':'Salvar';
 }
 function setHd(k,v){hd[k]=Math.min(999,Math.max(0,v|0));if(hd.a!==hd.b)hd.w=hd.a>hd.b?'a':'b';openHist()}
-/* anotar o placar no fim: sets no vôlei e futevôlei, pontos ou gols nos outros */
+/* terminar partida: quem venceu e, se quiser, o placar (sets no vôlei e futevôlei, pontos ou gols nos outros) */
 const temSets=()=>S.sp==='volei'||S.sp==='futevolei';
-const porSets=()=>temSets()&&!sc('a')&&!sc('b');
 let draft=null;
 function openScore(){
-  if(!draft)draft={u:porSets()?'set':'',a:sc('a'),b:sc('b')};
+  if(!draft)draft={u:'',a:sc('a'),b:sc('b'),w:null};
   const row=k=>`<div class="srow"><span class="tag ${k}">${SIDE[k]}</span><span class="step"><button data-act="sst:${k}:-1" aria-label="Menos um para o ${SIDE[k]}">−</button><input id="sc-${k}" inputmode="numeric" maxlength="3" value="${draft[k]}" aria-label="Placar do ${SIDE[k]}"><button data-act="sst:${k}:1" aria-label="Mais um para o ${SIDE[k]}">+</button></span></div>`;
-  const unit=draft.u==='set'?'sets':sp().unit;
-  openSheet('Placar da partida',`<h3>Placar da partida</h3><p>Coloque quantos ${unit} cada time fez.</p>
-  ${temSets()?`<div class="seg" style="margin-bottom:12px"><button class="${draft.u==='set'?'on':''}" data-act="su:set">Sets</button><button class="${draft.u==='set'?'':'on'}" data-act="su:pt">Pontos</button></div>`:''}
+  openSheet('Terminar partida',`<h3>Quem venceu?</h3><div class="grid2" style="margin-bottom:12px"><button class="btn" id="fw-a" data-act="fw:a">${SIDE.a}</button><button class="btn" id="fw-b" data-act="fw:b">${SIDE.b}</button></div>
+  <p style="margin-bottom:6px"><b>Placar</b> <small>(se quiser; pode deixar 0 × 0)</small></p>
+  ${temSets()?`<div class="seg" style="margin-bottom:8px"><button class="${draft.u==='set'?'on':''}" data-act="su:set">Sets</button><button class="${draft.u==='set'?'':'on'}" data-act="su:pt">Pontos</button></div>`:''}
   ${row('a')}${row('b')}
-  <div class="grid2" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn dark" id="sc-ok" data-act="sok"></button></div>`);
+  <div class="grid2" style="margin-top:12px"><button class="btn" data-act="close">Voltar ao jogo</button><button class="btn dark" id="sc-ok" data-act="fok">Salvar</button></div>`);
   scoreLabel();
 }
+/* placar digitado escolhe o vencedor; 0 × 0 precisa do toque num dos times */
 function scoreLabel(){
-  const ok=$('sc-ok'),{a,b,u}=draft;ok.disabled=a===b;
-  ok.textContent=a===b?(a?'Empate não vale':'Salvar'):`Salvar: ${SIDE[a>b?'a':'b']} ${placar(Math.max(a,b),Math.min(a,b),u)}`;
+  const{a,b}=draft;if(a!==b)draft.w=a>b?'a':'b';
+  const empate=a===b&&a>0,ok=$('sc-ok');
+  for(const k of['a','b']){const x=$('fw-'+k),on=!empate&&draft.w===k;x.className='btn'+(on?' win-'+k:'');x.textContent=SIDE[k]+(on?' ✓':'')}
+  ok.disabled=empate||!draft.w;ok.textContent=empate?'Empate não vale':'Salvar';
 }
 function setDraft(k,v){draft[k]=Math.min(999,Math.max(0,v|0));$('sc-'+k).value=draft[k];scoreLabel()}
 
@@ -901,13 +910,10 @@ function ecard(e,open){
   ${ready()?meRow(e):''}${member()?'':`<div class="evb"><button class="btn" data-act="mark:${e.id}">${ready()?'Marcar por alguém':'Marcar presença'}</button><button class="btn" data-act="evinv:${e.id}">Convidar a galera</button></div>`}
   ${e.wait.length?`<small class="evw">${e.wait.length} na lista de espera</small>`:''}</div>`}`;
 }
-function vAgenda(){
-  const e=S.evOpen&&evById(S.evOpen);
-  if(e){
+function vPresenca(e){
     const chip=id=>{const x=payOf(e,id);return x?`<button class="pchip ${x[2]}" data-act="paytog:${e.id}:${id}" title="Toque pra marcar como pago">${x[1]}</button>`:''};
     const lst=(ids,num,pay)=>ids.length?`<ol class="olist" ${num?'':'style="list-style:none;padding-left:0"'}>${ids.map(id=>`<li><span>${nm(id)}${!member()&&ready()&&(QF().group.perfis[ownerOfPid(id)]||{}).semConta?' <span class="tag q">sem conta</span>':''}${P(id).mensal&&e.pay==='mensal'?' <span class="tag q">mensalista</span>':''}${furosOf(id)?` <span class="furo">${furosOf(id)} falta${furosOf(id)>1?'s':''}</span>`:''}</span>${pay?chip(id):''}</li>`).join('')}</ol>`:'<p class="empty">Ninguém.</p>';
-    return`<div class="row" style="justify-content:space-between;margin-bottom:10px"><button class="btn sm" data-act="evback">← Agenda</button>${visitor()?'<button class="btn sm" data-act="nick">Meu nome</button>':''}</div>
-    ${ecard(e,true)}
+    return`${ecard(e,true)}
     ${(()=>{const pid=ready()&&QF().myPid(),x=e.pix&&!isCx(e)&&pid&&e.conf.includes(pid)&&payOf(e,pid);return x&&x[2]!=='ok'?`<button class="btn lime" style="width:100%;margin-top:10px" data-act="pix:${e.id}">Pagar com Pix</button>`:''})()}
     ${!ownEv(e)?'':isCx(e)?`<div class="grid2" style="margin-top:10px"><button class="btn" data-act="evuncx:${e.id}">Desfazer cancelamento</button><a target="_blank" rel="noopener" class="btn lime" href="https://wa.me/?text=${encodeURIComponent(cxTxt(e))}">Avisar no WhatsApp</a></div>`
     :`<button class="btn dark adm" style="width:100%;margin-top:10px" data-act="evstart:${e.id}">Fazer a chamada e começar o jogo</button>
@@ -922,13 +928,32 @@ function vAgenda(){
     <div class="rulesbox"><span>${deadlineTxt(e)}. Depois disso conta como falta.</span><span>Mínimo de ${e.min} pra acontecer.</span>${e.pay==='mensal'?'<span>Quando lota, mensalista tem prioridade na vaga.</span>':''}</div>
     ${ownEv(e)?`<button class="btn" style="width:100%;margin-top:12px" data-act="evdel:${e.id}">Excluir este jogo</button>`:''}
     </details>`;
-  }
+}
+const STEPS=[['presenca','1. Presença'],['chamada','2. Chamada'],['times','3. Times'],['placar','4. Placar'],['ranking','Ranking'],['regras','Regras']];
+const prox=(s,t)=>`<button class="btn dark big-btn" style="width:100%;margin-top:18px" data-act="step:${s}">${t} →</button>`;
+const semChamada=e=>`<p class="explain">${liveEv()?`Tem outro jogo rolando: <b>${esc(liveEv().n)}</b>.`:'A chamada deste jogo ainda não foi feita.'}</p>${member()||isCx(e)?'':`<button class="btn dark big-btn" style="width:100%;margin-top:10px" data-act="evstart:${e.id}">Fazer a chamada deste jogo</button>`}`;
+function vEvento(e){
+  const on=S.live===e.id,step=S.step,temToast=(step==='times'||step==='placar')&&on;
+  let c;
+  if(step==='chamada')c=!on?semChamada(e):member()?`<h2 style="margin-top:0">Quem está no jogo <small>${S.present.length}</small></h2><ul class="list feed">${S.present.map(id=>`<li><span>${nm(id)}</span></li>`).join('')}</ul>`:presBlock()+prox('times','Montar os times');
+  else if(step==='times')c=!on?semChamada(e):vTimes()+(S.A.length?prox('placar','Ir pro placar'):'');
+  else if(step==='placar')c=on?vJogo():semChamada(e);
+  else if(step==='ranking')c=`<h2 style="margin-top:0">Ranking deste jogo</h2>${tabelaPontos(e.id)}<h2>Estatísticas</h2>${vStats(e.id)}`;
+  else if(step==='regras')c=`<p class="explain" style="margin-bottom:10px">Regras do ${SP[e.sp].n.toLowerCase()}. Valem pra todo jogo desse esporte.</p>${vRegras()}`;
+  else c=vPresenca(e);
+  return`<div class="evhead"><button class="btn sm" data-act="evback">← Jogos</button><span><b>${esc(e.n)}</b></span>${visitor()?'<button class="btn sm" data-act="nick">Meu nome</button>':''}</div>
+  <div class="steps">${STEPS.map(([k,t])=>`<button class="${step===k?'on':''}" data-act="step:${k}">${t}</button>`).join('')}</div>
+  ${S.toast&&!temToast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}${c}`;
+}
+function vAgenda(){
+  const e=S.evOpen&&evById(S.evOpen);
+  if(e)return vEvento(e);
   const t0=new Date();t0.setHours(0,0,0,0);
   const all=S.evs.filter(e=>!visitor()||e.id===QF().myGame()).sort((a,b)=>nextDate(a)-nextDate(b)),evs=all.filter(e=>e.rep||nextDate(e)>=t0),past=all.filter(e=>!e.rep&&nextDate(e)<t0).reverse();
   return`${joinNote()}${installNote()}${novas.length?`<div class="note nov"><span><b>Novidades</b>${novas.map(t=>`<br>• ${esc(t)}`).join('')}</span><button class="btn sm" data-act="novok">Ok</button></div>`:''}
   ${pushPode()?`<div class="note"><span>Quer aviso no celular quando cancelarem um jogo, abrir vaga pra você ou tiver jogo novo?</span><span class="row" style="flex-wrap:nowrap"><button class="btn sm dark" data-act="push">Avisar no celular</button><button class="btn sm" data-act="nopush" aria-label="Dispensar">×</button></span></div>`:''}${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   <h2 style="margin-top:0">Próximos jogos <small>${visitor()?'':'<button class="btn sm dark" data-act="evnew">+ Novo jogo</button>'}${visitor()?'<button class="btn sm" data-act="nick">Meu nome</button>':''}</small></h2>
-  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Grupo, depois crie o primeiro jogo aqui.'+(inGroup?'':' Quer ver como fica? Grupo › Grupo e backup › Carregar exemplo.')+'</span></div>')}</div>
+  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Grupo, depois crie o primeiro jogo aqui.'+(inGroup?'':' Quer ver como fica? Grupo › Ajustes › Carregar exemplo.')+'</span></div>')}</div>
   ${past.length?`<h2>Já rolaram <small>${past.length}</small></h2><div class="list past" style="display:grid;gap:10px">${past.map(e=>ecard(e,false)).join('')}</div>`:''}`;
 }
 let ciOff=[];
@@ -949,21 +974,20 @@ function startEv(e,came){
   S.sp=e.sp;S.stat=SP[e.sp].stats[0][0];
   S.present=[...came];S.A=[];S.B=[];S.Q=[...came];S.st={a:0,b:0};S.dia=today();newMatch();
   S.toast=`${came.length} de “${esc(e.n)}” chegaram.`+(miss.length?` Falta anotada: ${miss.map(nm).join(', ')}.`:'')+' Chegou mais alguém? Marque aqui embaixo. Depois é só sortear.';
-  S.evOpen=null;S.tab='times';galeraSub=false;
+  S.live=e.id;S.evOpen=e.id;S.tab='agenda';S.step='chamada';
 }
 
 function render(){
   const gate=gated();
   $('app').classList.toggle('gate',gate);document.body.classList.toggle('member',member());document.body.classList.toggle('visitor',visitor());document.body.classList.toggle('noscore',ready()&&!canScore());
   if(visitor()&&S.tab==='galera')S.tab='agenda';
+  const aberto=S.tab==='agenda'&&S.evOpen&&evById(S.evOpen);if(aberto)S.sp=aberto.sp; // o esporte é o do jogo aberto
   document.body.dataset.sp=S.sp||'volei'; // cada esporte tem sua cor (cabeçalho, botões do esporte)
-  if(gate){$('view').innerHTML=vGate();$('sports').innerHTML='';return}
+  if(gate){$('view').innerHTML=vGate();return}
   S.evs.forEach(derive);
-  $('sports').innerHTML=Object.entries(SP).map(([k,v])=>`<button class="chip ${S.sp===k?'on':''}" role="tab" aria-selected="${S.sp===k}" data-act="sport:${k}">${v.n}</button>`).join('');
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.act==='tab:'+S.tab));
-  $('app').classList.toggle('nosp',S.tab==='agenda'||(S.tab==='galera'&&!grpOpen));
   const chegou=$('chegou')&&$('chegou').open; // marcando quem chegou, a lista continua aberta
-  $('view').innerHTML={jogo:vJogo,times:vTimes,galera:vGalera,stats:vStats,agenda:vAgenda,regras:vRegras}[S.tab]();
+  $('view').innerHTML=(S.tab==='galera'?vGalera:vAgenda)();
   if(chegou&&$('chegou'))$('chegou').open=true;
   lastSide=null;
 }
@@ -974,7 +998,7 @@ document.addEventListener('click',ev=>{
   const [a,x,y,z]=el.dataset.act.split(':');
   const N=S.per;
   if(ready()&&SCORE.includes(a)&&!canScore()){S.toast=QF().group.marcador?'Outra pessoa está marcando o placar. Toque em “Eu marco” pra assumir.':'Toque em “Eu marco o placar” pra marcar.';closeSheet();render();return}
-  if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback close toast sport sf stat evinv evcopy rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom grpo grpback meu pfsp'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
+  if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback step grpseg grpsp close toast sf stat evinv evcopy rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom meu pfsp'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
   switch(a){
     case'signin':QF().signIn();return;
     case'signout':QF().signOut();return;
@@ -1017,15 +1041,19 @@ document.addEventListener('click',ev=>{
       if(y==='vai'){if(cur==='vai'||cur==='espera')break;setPres(e,pid,'vai')}
       else{if(cur==='nao')break;const late=cur==='vai'&&pastDeadline(e);if(late)S.toast='Você desistiu depois do prazo: conta como falta.';setPres(e,pid,'nao',late)}
       break}
-    case'tab':closeSheet();galeraSub=false;grpOpen=false;if(x!==S.tab)S.toast='';S.tab=x;if(x==='agenda')S.evOpen=null;$('view').scrollTop=0;break;
-    case'evo':S.evOpen=x;$('view').scrollTop=0;break;
+    case'tab':closeSheet();grpSeg='pessoas';if(x!==S.tab)S.toast='';S.tab=x;if(x==='agenda')S.evOpen=null;$('view').scrollTop=0;break;
+    case'evo':S.evOpen=x;S.step=x===S.live?'chamada':'presenca';$('view').scrollTop=0;break;
+    case'step':closeSheet();S.step=x;S.toast='';$('view').scrollTop=0;break;
+    case'grpseg':grpSeg=x;S.toast='';$('view').scrollTop=0;break;
+    case'grpsp':grpSp=x;break;
+    case'guest':openGuest();return;
     case'evback':S.evOpen=null;break;
     case'evnew':openEvForm();return;
     case'newp':openPlayer(0,x==='1');return;
     case'editp':openPlayer(+x);return;
     case'finok':closeSheet();if(plan){applyPlan(plan);plan=null}break;
     case'evcopy':{const e=evById(x);try{navigator.clipboard.writeText(inviteTxt(e)).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
-    case'evdelok':closeSheet();if(!member())presKeys(x).forEach(k=>{for(const pid in S.pres[k]){const v=S.pres[k][pid],p=S.players.find(p=>p.id===+pid);if(p&&(v.late||v.nf))p.furos=(p.furos||0)+1}});S.evs=S.evs.filter(e=>e.id!==x);evSync(x,null,presKeys(x));S.evOpen=null;break;
+    case'evdelok':closeSheet();if(!member())presKeys(x).forEach(k=>{for(const pid in S.pres[k]){const v=S.pres[k][pid],p=S.players.find(p=>p.id===+pid);if(p&&(v.late||v.nf))p.furos=(p.furos||0)+1}});S.evs=S.evs.filter(e=>e.id!==x);if(S.live===x)S.live=null;evSync(x,null,presKeys(x));S.evOpen=null;break;
     case'evedit':openEvForm(evById(x));return;
     case'pix':{const e=evById(x);if(e&&e.pix)openPix(e);return}
     case'pixcopy':{const t=$('pixcode');t.select();try{navigator.clipboard.writeText(t.value).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
@@ -1067,7 +1095,6 @@ document.addEventListener('click',ev=>{
       if(k){const o=S.pres[k][id];delete o.late;delete o.nf;if(inGroup)QF().pres(k,id,o)}else if(p.furos>0)p.furos--;
       save();openPlayer(id);render();return}
     case'evstart':{const e=evById(x);if(e){const r=presOf(e);ciOff=[...e.wait,...e.conf.filter(id=>r[id]&&r[id].nf)];openCheckin(e)}return}
-    case'sport':if(S.sp!==x){S.sp=x;newMatch();S.stat=SP[x].stats[0][0]}break;
     case'add':addScore(x,+y);return;
     case'minus':{const l=S.ev.filter(e=>e.m===S.m&&e.sc&&e.side===x).pop();if(l)S.ev=S.ev.filter(e=>e!==l);break}
     case'who':{const e=S.ev.find(e=>e.id===pending);if(e)e.pid=+x;closeSheet();break}
@@ -1076,15 +1103,13 @@ document.addEventListener('click',ev=>{
     case'st':addStat(+x,y,+z);return;
     case'undo':S.ev.pop();break;
     case'fin':finish(x);return;
-    case'finq':openWinner();return;
-    case'grpo':{const C=QF();grpOpen=true;S.toast='';$('view').scrollTop=0;if(x!=='local'&&ready()&&x!==C.gid){askedPick=false;closeSheet();C.switchGroup(x);render();return}break}
-    case'grpback':grpOpen=false;S.toast='';$('view').scrollTop=0;break;
+    case'finq':draft=null;openScore();return;
     case'meu':openMe();return;
     case'pfsp':document.querySelectorAll('.spp').forEach(d=>d.hidden=d.dataset.k!==x);document.querySelectorAll('.espseg button').forEach(b=>b.classList.toggle('on',b.dataset.act==='pfsp:'+x));return;
-    case'grupo':galeraSub=true;S.toast='';$('view').scrollTop=0;break;
-    case'gback':galeraSub=false;S.toast='';$('view').scrollTop=0;break;
-    case'score':draft=null;openScore();return;
-    case'su':draft={u:x==='set'?'set':'',a:0,b:0};openScore();return;
+    case'su':draft={u:x==='set'?'set':'',a:0,b:0,w:null};openScore();return;
+    case'fw':if(!draft)return;draft.w=x; // escolheu o vencedor: se o placar diz o contrário, troca os números
+      if(draft.a!==draft.b&&(draft.a>draft.b?'a':'b')!==x){[draft.a,draft.b]=[draft.b,draft.a];$('sc-a').value=draft.a;$('sc-b').value=draft.b}scoreLabel();return;
+    case'fok':{const{a,b,u,w}=draft||{};if(!w||a===b&&a>0)return;plan=makePlan(w);Object.assign(plan,{sa:a,sb:b,u});openFinish(plan);return}
     case'hed':{const h=S.h[+x];if(!h)return;hd={i:+x,w:h.w,a:h.sa||0,b:h.sb||0,u:h.u||''};openHist();return}
     case'hw':if(hd){hd.w=x;if(hd.a!==hd.b&&(hd.a>hd.b?'a':'b')!==x)[hd.a,hd.b]=[hd.b,hd.a];openHist()}return;
     case'hst':if(hd)setHd(x,hd[x]+ +y);return;
@@ -1092,7 +1117,6 @@ document.addEventListener('click',ev=>{
     case'hapaga':openConfirm('Apagar partida?','A partida sai do histórico e das vitórias no ranking. Os pontos anotados de cada jogador continuam.','hapagaok','Apagar');return;
     case'hapagaok':closeSheet();if(hd){S.h.splice(hd.i,1);hd=null;S.toast='Partida apagada.'}break;
     case'sst':setDraft(x,draft[x]+ +y);return;
-    case'sok':{const{a,b,u}=draft;if(a===b)return;plan=makePlan(a>b?'a':'b');Object.assign(plan,{sa:a,sb:b,u});openFinish(plan);return}
     case'finmix':closeSheet();if(plan){const antes=[...plan.A];[plan.A,plan.B]=mixTeams([...plan.A,...plan.B],antes);plan.st={a:0,b:0};plan.msg='Times misturados. Bora pra próxima.';applyPlan(plan);plan=null}break;
     case'size':setSize(+x);break;
     case'toast':S.toast='';break;
@@ -1159,11 +1183,11 @@ document.addEventListener('submit',ev=>{
     }
     if(member()){ // quem só joga também cria jogo: entra no fim da lista do grupo
       e.by=QF().user.uid;ev.target.querySelector('[type=submit]').disabled=true;
-      QF().addEvent(e).then(()=>{closeSheet();S.tab='agenda';S.evOpen=e.id;S.toast='Jogo criado. Mande o convite pra galera.';render()})
+      QF().addEvent(e).then(()=>{closeSheet();S.tab='agenda';S.evOpen=e.id;S.step='presenca';S.toast='Jogo criado. Mande o convite pra galera.';render()})
         .catch(err=>{console.error(err);closeSheet();S.toast='Não deu pra criar o jogo. Confira a internet e tente de novo.';render()});
       return;
     }
-    S.evs.push(e);closeSheet();S.evOpen=e.id;S.tab='agenda';save();render();return;
+    S.evs.push(e);closeSheet();S.evOpen=e.id;S.step='presenca';S.tab='agenda';save();render();return;
   }
   if(ev.target.id==='hf'){ev.preventDefault();const v=$('hf-t').value.trim();if(v)(S.house[S.sp]=S.house[S.sp]||[]).push(v);save();render();return}
   if(ev.target.id==='prf'){ev.preventDefault();const a=+$('pr-a').value,b=+$('pr-b').value,t=$('pr-t').value;closeSheet();if(a!==b){S.pairs=S.pairs||[];S.pairs.push({a,b,t})}save();render();return}
@@ -1171,6 +1195,10 @@ document.addEventListener('submit',ev=>{
     const n=$('vf-n').value.trim(),e=evById($('vf-e').value);if(!n||!e)return;
     const nid=S.nid++;S.players.push({id:nid,n,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0,v:true,vev:e.id,d:today()});
     derive(e);setPres(e,nid,'vai');save();openMark(evById(e.id));return}
+  if(ev.target.id==='gst'){ev.preventDefault();
+    const n=$('gst-n').value.trim();if(!n||!liveEv())return;
+    const id=S.nid++;S.players.push({id,n,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0,v:true,vev:S.live,d:today()});
+    closeSheet();S.toast=`${esc(n)} entrou no jogo como convidado.`;togglePres(id);return}
   if(ev.target.id!=='pf')return;ev.preventDefault();
   const n=$('pf-n').value.trim();if(!n)return;
   const id=+$('pf-id').value,esp=readEsp(),ex={g:$('pf-g').value,mensal:$('pf-m').checked};
@@ -1202,6 +1230,7 @@ function migrate(){
   if(!S.evs){S.evs=[];S.evOpen=null}
   S.evs.forEach(e=>{if(e.addr===undefined)e.addr='';if(!e.pay){e.pay=e.val?'per':'free';e.mval=e.mval||0;e.prazo=e.prazo??6;e.min=e.min||Math.min(8,e.vagas||8);e.paid=e.paid||{}}});
   if(!S.pairs)S.pairs=[];if(S.mix===undefined)S.mix=false;
+  if(S.live===undefined)S.live=null;if(!S.step)S.step='presenca';if(S.tab!=='galera')S.tab='agenda';
   if(!S.dur)S.dur={volei:0,futebol:10,basquete:0,futevolei:0};if(!S.by2)S.by2={volei:true,futebol:false,basquete:false,futevolei:true};if(!S.house)S.house={};
   S.players.forEach(p=>{if(p.furos===undefined){p.furos=0;p.mok=true}});
   if(!S.pres){S.pres={};const t=Date.now()-1e6;S.evs.forEach(e=>{const r={};let i=0;(e.conf||[]).concat(e.wait||[]).forEach(id=>{r[id]={s:'vai',at:t+i++}});(e.no||[]).forEach(id=>{r[id]={s:'nao',at:t+i++}});if(i)S.pres[occ(e)]=r;delete e.conf;delete e.wait;delete e.no})}
@@ -1212,8 +1241,6 @@ history.replaceState({qf:0},'');history.pushState({qf:1},'');
 window.addEventListener('popstate',()=>{
   if(sheet.classList.contains('on'))closeSheet();
   else if(S.tab==='agenda'&&S.evOpen){S.evOpen=null;save();render()}
-  else if(S.tab==='galera'&&grpOpen){grpOpen=false;$('view').scrollTop=0;render()}
-  else if(S.tab==='galera'&&galeraSub){galeraSub=false;$('view').scrollTop=0;render()}
   else if(S.tab!=='agenda'){S.tab='agenda';$('view').scrollTop=0;save();render()}
   else return;
   history.pushState({qf:1},'');

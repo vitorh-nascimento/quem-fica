@@ -7,7 +7,7 @@ const CFG = EMU ? { apiKey: 'demo-key', projectId: 'demo-quemfica', authDomain: 
 
 /* campos do estado que são só deste aparelho (não sobem) */
 const HOME = EMU ? '/?emu' : '/';
-const LOCAL = ['tab', 'evOpen', 'toast', 'noInstall', 'sf', 'stat', 'sp', 'evForm'];
+const LOCAL = ['tab', 'evOpen', 'step', 'toast', 'noInstall', 'sf', 'stat', 'sp', 'evForm'];
 const clean = o => JSON.parse(JSON.stringify(o));
 
 const C = window.QF_CLOUD = {

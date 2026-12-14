@@ -38,7 +38,7 @@ a.btn{color:inherit;display:grid;place-items:center;text-decoration:none;text-al
 .evf[data-rep=sem] .once,.evf[data-rep=uma] .weekly{display:none}
 .olist{margin:0;padding-left:26px;display:grid;gap:4px}
 .olist li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:6px}
-.tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid var(--line);padding-bottom:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
+.tabs{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding-bottom:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
 .tabs button{display:grid;justify-items:center;gap:2px;padding:9px 0 10px;min-height:56px;font-size:13px;font-weight:600;color:var(--mute)}
 .tabs button.on{color:var(--ink)}
 .tabs button.on svg{color:var(--a)}
@@ -149,7 +149,6 @@ button,a,label,.chip{-webkit-user-select:none;user-select:none;-webkit-touch-cal
 .sheet.on{animation:fade .2s ease-out}
 @keyframes fade{from{background-color:#0000}}
 .sheet>div::before{content:'';display:block;width:40px;height:4px;border-radius:4px;background:var(--line);margin:-6px auto 14px}
-.app.nosp .chips{display:none}
 .btn{text-wrap:balance;line-height:1.2}
 .sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .sugg .chip{font-weight:500;text-align:left;min-height:44px;padding:6px 12px;line-height:1.25;flex:0 1 auto}
@@ -204,7 +203,7 @@ button,a,label,.chip{-webkit-user-select:none;user-select:none;-webkit-touch-cal
 .past .evd{background:var(--mute);color:var(--app)}
 
 /* Conta e grupo (v0.4) */
-.app.gate .tabs,.app.gate .chips{display:none}
+.app.gate .tabs{display:none}
 body.member .adm{display:none}
 .hero{display:grid;justify-items:center;gap:10px;text-align:center;padding:36px 8px 20px}
 .hero img{border-radius:20px}
@@ -265,6 +264,7 @@ body.noscore .court .pl,body.noscore .pchip,body.noscore .set .seg{pointer-event
 .who .stars{align-self:center}
 
 .visitor #tabs [data-act="tab:galera"]{display:none}
+.visitor .tabs{grid-template-columns:1fr}
 .note.ok{background:var(--lime-soft,#e8f5c8);border-color:transparent}
 .gname{grid-template-columns:1fr;margin:16px 0 0;text-align:left}
 .gname p.w{font-size:13px}
@@ -300,3 +300,14 @@ body[data-sp=futevolei],.sp-futevolei{--sp:#0aa6b8;--spt:#fff;--sps:#d7f4f7}
 .top{background:linear-gradient(var(--sps),var(--app));border-bottom:3px solid var(--sp);transition:background-color .2s}
 .chip.on{background:var(--sp);color:var(--spt)}
 .tag.spt{background:var(--sp);color:var(--spt)}
+
+/* tudo dentro do jogo */
+.evhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.evhead span{flex:1}
+.evhead b{font:800 22px/1.1 'Barlow Condensed',sans-serif}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px}
+.steps button{min-height:48px;border-radius:12px;background:var(--soft);font-weight:600;font-size:14px}
+.steps button.on{background:var(--sp);color:var(--spt)}
+.gseg{display:flex;margin-bottom:12px}
+.gseg button{flex:1}
+.mem .nm{display:block;text-align:left;padding:0;min-height:44px}

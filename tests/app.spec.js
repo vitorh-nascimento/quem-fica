@@ -19,6 +19,7 @@ const nomes = (s, ids) => ids.map(id => s.players.find(p => p.id === id).n).sort
 /* "Carregar exemplo": Ana, Bruno, Carla, Diego, Elisa, Felipe confirmados no "Vôlei na areia" de hoje, times de 3 */
 async function exemplo(page) {
   await act(page, 'tab:galera').click();
+  await act(page, 'grpseg:ajustes').click();
   await act(page, 'demo').click();
   await act(page, 'demook').click();
   await act(page, 'tab:agenda').click();
@@ -26,6 +27,7 @@ async function exemplo(page) {
 /* abre o jogo do exemplo e começa com quem chegou (tirando os nomes em `faltou`) */
 async function chamada(page, faltou = []) {
   await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+  await act(page, 'step:presenca').click();
   await page.getByRole('button', { name: 'Fazer a chamada e começar o jogo' }).click();
   for (const n of faltou) await sheet(page).getByRole('button', { name: new RegExp(n) }).click();
   await sheet(page).getByRole('button', { name: /^Começar com/ }).click();
@@ -97,15 +99,15 @@ test('agenda: jogo avulso cancelado fica "Cancelado" na lista', async ({ page })
   await page.getByRole('button', { name: 'Cancelar jogo' }).click();
   await sheet(page).getByRole('button', { name: 'Cancelar o jogo' }).click();
   await sheet(page).getByRole('button', { name: 'Fechar' }).click();
-  await page.getByRole('button', { name: '← Agenda' }).click();
+  await page.getByRole('button', { name: '← Jogos' }).click();
   await expect(page.locator('.ecard.cx')).toContainText('Cancelado');
   await expect(page.locator('.ecard.cx')).not.toContainText('Marcar presença');
 });
 
-test('chamada leva pra Times; tirar, pôr e pessoa nova', async ({ page }) => {
+test('chamada fica dentro do jogo; tirar, pôr e pessoa nova', async ({ page }) => {
   await exemplo(page);
   await chamada(page, ['Ana']);
-  await expect(act(page, 'tab:times')).toHaveClass(/on/);
+  await expect(act(page, 'step:chamada')).toHaveClass(/on/);
   await expect(aviso(page)).toContainText('Falta anotada: Ana');
   await expect(page.getByRole('heading', { name: /Quem está no jogo/ })).toContainText('5');
 
@@ -135,6 +137,7 @@ test('faltas: chamada repetida não conta em dobro, tirar uma, excluir jogo mant
   // agora ela chegou: a falta sai
   await act(page, 'tab:agenda').click();
   await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+  await act(page, 'step:presenca').click();
   await page.getByRole('button', { name: 'Fazer a chamada e começar o jogo' }).click();
   await sheet(page).getByRole('button', { name: /Ana/ }).click();
   await sheet(page).getByRole('button', { name: /^Começar com 6/ }).click();
@@ -143,8 +146,7 @@ test('faltas: chamada repetida não conta em dobro, tirar uma, excluir jogo mant
   await act(page, 'tab:agenda').click();
   await chamada(page, ['Bruno', 'Carla']);
   await act(page, 'tab:galera').click();
-  await act(page, 'grpo:local').click();
-  await page.getByRole('button', { name: /^Bruno/ }).click();
+  await page.locator('.roster').getByRole('button', { name: /Bruno/ }).click();
   await expect(sheet(page)).toContainText('1 falta');
   await sheet(page).getByRole('button', { name: 'Tirar uma' }).click();
   await expect(sheet(page)).not.toContainText('1 falta');
@@ -153,6 +155,7 @@ test('faltas: chamada repetida não conta em dobro, tirar uma, excluir jogo mant
   // excluir o jogo não apaga a falta da Carla
   await act(page, 'tab:agenda').click();
   await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+  await act(page, 'step:presenca').click();
   await page.locator('details.more summary').click();
   await page.getByRole('button', { name: 'Excluir este jogo' }).click();
   await sheet(page).getByRole('button', { name: 'Excluir', exact: true }).click();
@@ -162,6 +165,7 @@ test('faltas: chamada repetida não conta em dobro, tirar uma, excluir jogo mant
 test('sorteio aleatório, sem nível', async ({ page }) => {
   await exemplo(page);
   await chamada(page);
+  await act(page, 'step:times').click();
   const vistos = new Set();
   for (let i = 0; i < 8; i++) {
     await page.getByRole('button', { name: 'Sortear times' }).click();
@@ -172,6 +176,7 @@ test('sorteio aleatório, sem nível', async ({ page }) => {
     vistos.add(nomes(s, s.A).join());
   }
   expect(vistos.size).toBeGreaterThan(1); // times mudam de um sorteio pro outro
+  await act(page, 'step:chamada').click();
   await act(page, 'editp:1').click();
   await expect(sheet(page)).toContainText('O sorteio é aleatório');
   await expect(sheet(page)).not.toContainText(/nível/i);
@@ -181,13 +186,13 @@ test('sorteio: fixos caem um em cada time', async ({ page }) => {
   await exemplo(page);
   for (const n of ['Ana', 'Bruno']) {
     await act(page, 'tab:galera').click();
-    await act(page, 'grpo:local').click();
-    await page.getByRole('button', { name: new RegExp('^' + n) }).click();
+    await page.locator('.roster').getByRole('button', { name: new RegExp(n) }).click();
     await page.locator('#pf-fx-volei').check();
     await sheet(page).getByRole('button', { name: 'Salvar' }).click();
   }
   await act(page, 'tab:agenda').click();
   await chamada(page);
+  await act(page, 'step:times').click();
   for (let i = 0; i < 6; i++) {
     await page.getByRole('button', { name: 'Sortear times' }).click();
     await expect(sheet(page)).toContainText('Fixos separados');
@@ -199,11 +204,13 @@ test('sorteio: fixos caem um em cada time', async ({ page }) => {
 
 test('sorteio com número ímpar: 3 presentes em 1x1', async ({ page }) => {
   await exemplo(page);
-  await act(page, 'tab:regras').click();
+  await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+  await act(page, 'step:regras').click();
   await act(page, 'per:-1').click();
   await act(page, 'per:-1').click();
   await act(page, 'tab:agenda').click();
   await chamada(page, ['Diego', 'Elisa', 'Felipe']);
+  await act(page, 'step:times').click();
   await page.getByRole('button', { name: 'Sortear times' }).click();
   await expect(sheet(page)).toContainText('São 3 presentes pra 2 vagas');
   await sheet(page).getByRole('button', { name: 'Todo mundo joga: 2 contra 1' }).click();
@@ -216,6 +223,7 @@ test('sorteio com número ímpar: 3 presentes em 1x1', async ({ page }) => {
 test('sorteio com menos de 2 presentes avisa', async ({ page }) => {
   await exemplo(page);
   await chamada(page, ['Bruno', 'Carla', 'Diego', 'Elisa', 'Felipe']);
+  await act(page, 'step:times').click();
   await page.getByRole('button', { name: 'Sortear times' }).click();
   await expect(aviso(page)).toContainText('Marque quem está no jogo antes de sortear');
 });
@@ -227,6 +235,7 @@ test('placar, rodízio e corrigir/apagar partida', async ({ page }) => {
   await page.getByRole('button', { name: '+ Pessoa nova' }).click();
   await page.locator('#pf-n').fill('Zeca');
   await sheet(page).getByRole('button', { name: 'Adicionar' }).click();
+  await act(page, 'step:times').click();
   await page.getByRole('button', { name: 'Sortear times' }).click();
   await sheet(page).getByRole('button', { name: 'Só os 6 que chegaram primeiro' }).click();
   await sheet(page).getByRole('button', { name: 'Bora jogar' }).click();
@@ -239,7 +248,8 @@ test('placar, rodízio e corrigir/apagar partida', async ({ page }) => {
   await expect(page.locator('.feed')).toContainText(autor);
 
   await page.getByRole('button', { name: 'Terminar partida' }).click();
-  await act(page, 'fin:a').click();
+  await expect(act(page, 'fw:a')).toContainText('✓'); // 1 × 0 já vem marcado
+  await sheet(page).getByRole('button', { name: 'Salvar' }).click();
   await expect(sheet(page)).toContainText('Laranja venceu 1 × 0');
   await expect(sheet(page)).toContainText('Zeca'); // entra no lugar de quem perdeu
   await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
@@ -250,7 +260,7 @@ test('placar, rodízio e corrigir/apagar partida', async ({ page }) => {
   expect(s.Q).toHaveLength(1); // só 1 esperava: 2 do Azul continuam (sorteio) e 1 vai pra fila
 
   // corrigir em Times › Partidas de hoje
-  await act(page, 'tab:times').click();
+  await act(page, 'step:times').click();
   const hist = page.locator('.hist li').first();
   await expect(hist).toContainText('1 × 0');
   await hist.click();
@@ -271,38 +281,38 @@ test('placar, rodízio e corrigir/apagar partida', async ({ page }) => {
   await expect(page.locator('.hist')).toHaveCount(0);
 });
 
-test('Grupo: meus grupos › galera › posição e fixo por esporte', async ({ page }) => {
+test('Grupo: pessoas, posição e fixo por esporte', async ({ page }) => {
   await exemplo(page);
   await act(page, 'tab:galera').click();
-  await expect(page.getByRole('heading', { name: 'Meus grupos' })).toBeVisible();
-  await act(page, 'grpo:local').click();
-  await expect(page.getByRole('heading', { name: 'Galera deste aparelho' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Galera deste aparelho/ })).toBeVisible();
   await expect(page.locator('.roster li')).toHaveCount(6);
 
-  await page.getByRole('button', { name: /^Ana/ }).click();
+  const ana = page.locator('.roster').getByRole('button', { name: /Ana/ });
+  await ana.click();
   await expect(sheet(page).locator('.espseg button')).toHaveText(['Vôlei', 'Futebol', 'Basquete', 'Futevôlei']);
   await page.locator('#pf-p-volei').fill('Levantadora');
   await page.locator('#pf-fx-volei').check();
   await sheet(page).getByRole('button', { name: 'Futebol' }).click();
   await expect(page.locator('#pf-p-volei')).toBeHidden();
   await page.locator('#pf-p-futebol').fill('Goleira');
-  await page.locator('#pf-fx-futebol').check();
   await sheet(page).getByRole('button', { name: 'Salvar' }).click();
+  await expect(ana).toContainText('Levantadora · fixo'); // esporte principal do grupo
 
-  await expect(page.getByRole('button', { name: /^Ana/ })).toContainText('Levantadora · fixo');
-  await act(page, 'sport:futebol').click();
-  await expect(page.getByRole('button', { name: /^Ana/ })).toContainText('Goleira · fixo');
-  await act(page, 'sport:basquete').click();
-  await expect(page.getByRole('button', { name: /^Ana/ })).not.toContainText('fixo');
+  await act(page, 'grpseg:ajustes').click();
+  await expect(page.getByRole('button', { name: 'Salvar backup' })).toBeVisible();
 });
 
-test('cor por esporte: body[data-sp] muda com o esporte', async ({ page }) => {
-  await act(page, 'tab:times').click();
-  await expect(page.locator('body')).toHaveAttribute('data-sp', 'volei');
+test('cor por esporte: o jogo aberto manda na cor', async ({ page }) => {
+  await exemplo(page);
+  await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+  const body = page.locator('body');
   const cor = () => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--sp'));
+  await expect(body).toHaveAttribute('data-sp', 'volei');
   const volei = await cor();
-  await act(page, 'sport:futebol').click();
-  await expect(page.locator('body')).toHaveAttribute('data-sp', 'futebol');
+  await page.getByRole('button', { name: 'Editar jogo' }).click();
+  await page.locator('#ef-sp').selectOption('futebol');
+  await sheet(page).getByRole('button', { name: 'Salvar' }).click();
+  await expect(body).toHaveAttribute('data-sp', 'futebol');
   expect(await cor()).not.toBe(volei);
 });
 
@@ -316,17 +326,18 @@ for (const tema of ['light', 'dark']) {
     const tela = async nome => { await page.locator('#view').evaluate(v => v.scrollTop = 0); await expect(page).toHaveScreenshot(`${nome}-${tema}.png`); };
     await tela('agenda');
     await chamada(page, ['Felipe']);
+    await tela('chamada');
+    await act(page, 'step:times').click();
     await page.getByRole('button', { name: 'Sortear times' }).click();
     await page.keyboard.press('Escape');
     await tela('times');
     await page.locator('#view').evaluate(v => v.scrollTop = v.scrollHeight);
     await expect(page).toHaveScreenshot(`times-fim-${tema}.png`);
-    await act(page, 'tab:jogo').click();
+    await act(page, 'step:placar').click();
     await act(page, 'add:a:1').click();
     await page.keyboard.press('Escape');
     await tela('placar');
     await act(page, 'tab:galera').click();
-    await act(page, 'grpo:local').click();
     await tela('grupo');
   });
 }
@@ -358,4 +369,68 @@ test('Pix: chave no formulário do jogo com custo, validada', async ({ page }) =
   await page.getByRole('button', { name: 'Criar jogo' }).click();
   const e = (await state(page)).evs.find(e => e.n === 'Futevôlei pago');
   expect(e).toMatchObject({ pay: 'per', val: 12.5, pix: '123e4567-e12b-12d1-a456-426655440000', pixn: 'Ana Lima', pixc: 'Fortaleza' });
+});
+
+test('chamada: quem chega atrasado perde a falta; convidado entra nos presentes', async ({ page }) => {
+  await exemplo(page);
+  await chamada(page, ['Ana']);
+  const ana = () => state(page).then(s => Object.values(s.pres)[0][1]);
+  expect((await ana()).nf).toBe(1);
+  await page.locator('summary', { hasText: 'Chegou mais alguém?' }).click();
+  await page.getByRole('button', { name: 'Marcar presente: Ana' }).click();
+  expect((await ana()).nf).toBeUndefined();
+
+  await page.getByRole('button', { name: '+ Convidado (não é do grupo)' }).click();
+  await page.locator('#gst-n').fill('Primo');
+  await sheet(page).getByRole('button', { name: 'Adicionar' }).click();
+  await expect(aviso(page)).toContainText('Primo entrou no jogo como convidado');
+  await expect(page.locator('.who li', { hasText: 'Primo' })).toContainText('convidado');
+  await expect(presentes(page)).toHaveCount(7);
+});
+
+test('ranking: vitória 3, dia 1, falta -2; do jogo e do grupo', async ({ page }) => {
+  await exemplo(page);
+  await chamada(page, ['Felipe']);
+  await act(page, 'step:times').click();
+  await page.getByRole('button', { name: 'Sortear times' }).click();
+  await sheet(page).getByRole('button', { name: /Todo mundo joga/ }).or(sheet(page).getByRole('button', { name: 'Bora jogar' })).first().click();
+  await act(page, 'step:placar').click();
+  await page.getByRole('button', { name: 'Terminar partida' }).click();
+  await expect(sheet(page).getByRole('button', { name: 'Salvar' })).toBeDisabled(); // 0 × 0 sem vencedor
+  await act(page, 'fw:a').click();
+  await sheet(page).getByRole('button', { name: 'Salvar' }).click();
+  await act(page, 'finok').click();
+
+  const linha = n => page.locator('table').first().locator('tr', { hasText: n }).locator('td');
+  const conferir = async () => {
+    const s = await state(page), h = s.h[0];
+    const id = n => s.players.find(p => p.n === n).id;
+    await expect(linha('Felipe').nth(1)).toHaveText('-2');
+    for (const n of ['Ana', 'Bruno']) await expect(linha(n).nth(1)).toHaveText(h[h.w].includes(id(n)) ? '4' : '1');
+  };
+  await act(page, 'step:ranking').click();
+  await conferir();
+  await act(page, 'tab:galera').click();
+  await act(page, 'grpseg:ranking').click();
+  await conferir();
+});
+
+test('terminar partida: placar digitado escolhe o vencedor', async ({ page }) => {
+  await exemplo(page);
+  await chamada(page);
+  await act(page, 'step:times').click();
+  await page.getByRole('button', { name: 'Sortear times' }).click();
+  await page.keyboard.press('Escape');
+  await act(page, 'step:placar').click();
+  await page.getByRole('button', { name: 'Terminar partida' }).click();
+  await page.locator('#sc-a').fill('8');
+  await page.locator('#sc-b').fill('8');
+  await expect(sheet(page).getByRole('button', { name: 'Empate não vale' })).toBeDisabled();
+  await page.locator('#sc-b').fill('12');
+  await expect(act(page, 'fw:b')).toContainText('✓');
+  await expect(sheet(page)).toHaveScreenshot('terminar-partida.png');
+  await sheet(page).getByRole('button', { name: 'Salvar' }).click();
+  await act(page, 'finok').click();
+  const h = (await state(page)).h[0];
+  expect([h.w, h.sa, h.sb, h.u]).toEqual(['b', 8, 12, undefined]);
 });
