@@ -624,6 +624,7 @@ function openEvForm(o){
     <label class="once">Data<input id="ef-date" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="${toDMY(today())}"></label>
     <label class="w">Local<input id="ef-loc" maxlength="40" placeholder="Ex.: Quadra da praça"></label>
     <label class="w">Endereço<input id="ef-addr" maxlength="500" placeholder="Rua e número, ou cole o link do Maps" autocomplete="street-address"></label>
+    <div class="w"><a id="ef-maps" class="btn linkb" target="_blank" rel="noopener" href="https://www.google.com/maps">Procurar no Maps</a><small>Ache o lugar, toque em Compartilhar, copie o link e cole no Endereço.</small></div>
     <label>Começa${tsel('ef-t',o?o.t:'19:00')}</label>
     <label>Termina${tsel('ef-f',o?o.f:'21:00')}</label>
     <label>Limite de vagas <small>(vazio = sem limite)</small><input id="ef-v" type="number" min="2" max="99" placeholder="Sem limite" inputmode="numeric"></label>
@@ -1148,6 +1149,11 @@ document.addEventListener('click',ev=>{
       save();render();openMark(e);return}
   }
   save();render();
+});
+document.addEventListener('click',ev=>{ // busca no Maps o que já foi digitado; o link é montado na hora do toque
+  if(ev.target.id!=='ef-maps')return;
+  const q=[$('ef-loc').value.trim(),addrTxt({addr:$('ef-addr').value})].filter((v,i,a)=>v&&a.indexOf(v)===i).join(', ');
+  if(q)ev.target.href=mapUrl({loc:q});
 });
 document.addEventListener('submit',ev=>{
   if(ev.target.id==='an'){ev.preventDefault();const n=$('an-n').value.trim();if(!n){$('an-e').textContent='Escreva seu nome pra galera saber quem vai.';$('an-n').focus();return}
