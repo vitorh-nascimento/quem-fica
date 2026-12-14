@@ -623,7 +623,7 @@ function openEvForm(o){
     <label class="weekly">Dia<select id="ef-dow">${DOWL.map((d,i)=>`<option value="${i}" ${i===4?'selected':''}>${cap(d)}</option>`).join('')}</select></label>
     <label class="once">Data<input id="ef-date" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="${toDMY(today())}"></label>
     <label class="w">Local<input id="ef-loc" maxlength="40" placeholder="Ex.: Quadra da praça"></label>
-    <label class="w">Endereço<input id="ef-addr" maxlength="90" placeholder="Rua, número, bairro ou ponto de referência" autocomplete="street-address"></label>
+    <label class="w">Endereço<input id="ef-addr" maxlength="500" placeholder="Rua e número, ou cole o link do Maps" autocomplete="street-address"></label>
     <label>Começa${tsel('ef-t',o?o.t:'19:00')}</label>
     <label>Termina${tsel('ef-f',o?o.f:'21:00')}</label>
     <label>Limite de vagas <small>(vazio = sem limite)</small><input id="ef-v" type="number" min="2" max="99" placeholder="Sem limite" inputmode="numeric"></label>
@@ -817,8 +817,11 @@ function evSync(id,e,drop){
   if(member())QF().saveEv(id,e,drop).catch(err=>{console.error(err);S.toast='Não deu pra salvar o jogo. Confira a internet e tente de novo.';render()});
   else if(ready()&&drop.length)QF().dropPres(drop).catch(err=>console.error(err));
 }
-const fullAddr=e=>e.addr?`${e.loc}, ${e.addr}`:e.loc;
-const mapUrl=e=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(fullAddr(e).replace(' · ',', '));
+const MAPS=/https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.com(?:\.br)?\/maps|maps\.google\.com(?:\.br)?|maps\.apple(?:\.com)?)(?=[\/?])\S*/i;
+const mapLink=e=>((e.addr||'').match(MAPS)||[])[0]; // link colado do Maps abre o ponto exato
+const addrTxt=e=>(e.addr||'').replace(MAPS,'').trim();
+const fullAddr=e=>addrTxt(e)?`${e.loc}, ${addrTxt(e)}`:e.loc;
+const mapUrl=e=>mapLink(e)||'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(fullAddr(e).replace(' · ',', '));
 function payTxt(e){return e.pay==='free'?'Sem custo':e.pay==='per'?brl(e.val)+' por pessoa':'Mensalistas '+brl(e.mval)+'/mês · avulso '+brl(e.val)}
 function payOf(e,pid){
   if(e.pay==='free')return null;
@@ -889,11 +892,11 @@ function setNf(k,pid,on){
 }
 function gcal(e){
   const d=nextDate(e),ds=ymd(d).replace(/-/g,''),tt=x=>x.replace(':','')+'00';
-  const q=new URLSearchParams({action:'TEMPLATE',text:e.n,dates:`${ds}T${tt(e.t)}/${ds}T${tt(e.f)}`,location:fullAddr(e).replace(' · ',', '),details:`${SP[e.sp].n}${e.vagas>0?' · '+e.vagas+' vagas':''}${e.val?' · '+brl(e.val)+' por pessoa':''}. Confirme presença no Quem Fica.`});
+  const q=new URLSearchParams({action:'TEMPLATE',text:e.n,dates:`${ds}T${tt(e.t)}/${ds}T${tt(e.f)}`,location:fullAddr(e).replace(' · ',', '),details:`${SP[e.sp].n}${e.vagas>0?' · '+e.vagas+' vagas':''}${e.val?' · '+brl(e.val)+' por pessoa':''}. Confirme presença no Quem Fica.${mapLink(e)?' Mapa: '+mapLink(e):''}`});
   if(e.rep)q.set('recur','RRULE:FREQ=WEEKLY');
   return'https://calendar.google.com/calendar/render?'+q.toString();
 }
-function inviteTxt(e){return`Bora pro ${e.n}! ${whenTxt(e)}, ${e.loc}${e.addr?' ('+e.addr+')':''}. ${e.vagas>0?(e.vagas-e.conf.length>0?'Faltam '+(e.vagas-e.conf.length)+' vagas':'Lotado, entra na lista de espera'):(e.conf.length?'Já tem '+e.conf.length+' confirmados, vem também':'Bora confirmar')}. ${e.pay==='free'?'Sem custo.':payTxt(e)+'.'} ${deadlineTxt(e)}. ${inGroup&&ready()?'Confirme no app: '+QF().inviteUrl()+'&j='+e.id:'Responde aqui se vai!'}`}
+function inviteTxt(e){return`Bora pro ${e.n}! ${whenTxt(e)}, ${e.loc}${addrTxt(e)?' ('+addrTxt(e)+')':''}${mapLink(e)?' Mapa: '+mapLink(e):''}. ${e.vagas>0?(e.vagas-e.conf.length>0?'Faltam '+(e.vagas-e.conf.length)+' vagas':'Lotado, entra na lista de espera'):(e.conf.length?'Já tem '+e.conf.length+' confirmados, vem também':'Bora confirmar')}. ${e.pay==='free'?'Sem custo.':payTxt(e)+'.'} ${deadlineTxt(e)}. ${inGroup&&ready()?'Confirme no app: '+QF().inviteUrl()+'&j='+e.id:'Responde aqui se vai!'}`}
 function meRow(e){
   const pid=QF().myPid();if(!pid)return`<button class="btn" data-act="pickme">Entrar na lista pra confirmar</button>`;
   const st=markState(e,pid);
@@ -923,7 +926,7 @@ function vPresenca(e){
     ${e.no.length?`<h2>Não vão <small>${e.no.length}</small></h2>${lst(e.no,0)}`:''}
     ${inGroup?(()=>{const sem=S.players.filter(p=>!markState(e,p.id)).sort(byName).map(p=>p.id);return sem.length?`<h2>Sem resposta <small>${sem.length}</small></h2>${lst(sem,0)}`:''})():''}
     <details class="more"><summary>Local, regras e mais</summary>
-    <div class="addr"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span><b>${esc(e.loc)}</b>${e.addr?esc(e.addr):'Sem endereço cadastrado'}</span><a target="_blank" rel="noopener" class="btn sm" href="${esc(mapUrl(e))}">Abrir no mapa</a></div>
+    <div class="addr"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span><b>${esc(e.loc)}</b>${esc(addrTxt(e)||(mapLink(e)?'Ponto salvo no Maps':'Sem endereço cadastrado'))}</span><a target="_blank" rel="noopener" class="btn sm" href="${esc(mapUrl(e))}">Abrir no mapa</a></div>
     <a target="_blank" rel="noopener" class="btn linkb" style="margin-top:10px" href="${esc(gcal(e))}">Adicionar ao Google Agenda</a>
     <div class="rulesbox"><span>${deadlineTxt(e)}. Depois disso conta como falta.</span><span>Mínimo de ${e.min} pra acontecer.</span>${e.pay==='mensal'?'<span>Quando lota, mensalista tem prioridade na vaga.</span>':''}</div>
     ${ownEv(e)?`<button class="btn" style="width:100%;margin-top:12px" data-act="evdel:${e.id}">Excluir este jogo</button>`:''}
@@ -1165,6 +1168,7 @@ document.addEventListener('submit',ev=>{
     if(pix===null)return bad('ef-pix','Chave Pix inválida. Use CPF, CNPJ, e-mail, celular com +55 ou chave aleatória.');
     if(pix&&!g('ef-pixn'))return bad('ef-pixn','Coloque o nome de quem recebe o Pix.');
     if(pix&&!g('ef-pixc'))return bad('ef-pixc','Coloque a cidade de quem recebe o Pix.');
+    if(g('ef-addr').length>100)return bad('ef-addr','Texto longo demais. No Maps, toque em Compartilhar e cole o link curto.') // limite das firestore.rules
     const e={id:'e'+Date.now(),n:g('ef-n')||'Jogo',sp:g('ef-sp'),rep,dow:+g('ef-dow'),date:parseDMY(g('ef-date'))||today(),t:g('ef-t')||'19:00',f:g('ef-f')||'21:00',loc:g('ef-loc')||'Quadra',addr:g('ef-addr'),vagas:+g('ef-v')>0?Math.max(2,+g('ef-v')):0,pay:g('ef-pay'),val:parseMoney(g('ef-val')),mval:parseMoney(g('ef-mval')),prazo:+g('ef-prazo'),min:Math.max(2,+g('ef-min')||8),pix,pixn:pix?g('ef-pixn'):'',pixc:pix?g('ef-pixc'):'',paid:{}};
     if(e.pay==='free')e.val=0;
     const o=evById(ev.target.dataset.edit);
