@@ -28,9 +28,9 @@ for (const n of ['pres', 'setEsp', 'saveEv', 'dropPres', 'addEvent', 'setNick', 
 setTimeout(() => window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'data' } })));
 `;
 
-async function abre(page, admin = false, dados = DADOS) {
+async function abre(page, admin = false, dados = DADOS, extra = '') {
   await page.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: `window.QF_FIREBASE={};window.QF_ADMIN=${admin}` }));
-  await page.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: FAKE(dados) }));
+  await page.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: FAKE(dados) + extra }));
   await page.route('https://www.gstatic.com/**', r => r.abort());
   await page.clock.setFixedTime(QUINTA);
   await page.goto('/');
@@ -288,4 +288,23 @@ test('membro: não convida nem gerencia; chamada sem botões de organizador', as
   await page.locator('[data-act="step:chamada"]').click();
   await expect(page.locator('#view')).toContainText('A chamada deste jogo ainda não foi feita.');
   await expect(page.getByRole('button', { name: 'Fazer a chamada deste jogo' })).toHaveCount(0);
+});
+
+test('organizador: zerar limpa faltas e partidas e apaga a marca de falta na nuvem', async ({ page }) => {
+  const dados = { ...DADOS, players: [jog(1, 'Org'), { ...jog(2, 'Bia'), furos: 2 }] };
+  await abre(page, true, dados, `
+    C.presencas['emeu@2026-12-10'][2].nf = 1;
+    C.dias = { '2026-12-10': { ev: [], h: [{ m: 1, sp: 'volei', a: [1], b: [2], w: 'a', d: '2026-12-10' }] } };`);
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="grpseg:ranking"]').click();
+  await expect(page.locator('#view')).toContainText('1 partida de vôlei');
+  await page.locator('[data-act="grpseg:ajustes"]').click();
+  await page.getByRole('button', { name: /Zerar faltas e ranking/ }).click();
+  await sheet(page).getByRole('button', { name: 'Zerar tudo' }).click();
+  await expect(page.locator('#view .note')).toContainText('faltas e ranking zerados');
+  expect(await calls(page, 'pres')).toEqual([['pres', 'emeu@2026-12-10', 2, { s: 'vai', at: 1 }]]);
+  await page.locator('[data-act="grpseg:ranking"]').click();
+  await expect(page.locator('#view')).toContainText('0 partidas de vôlei');
+  await page.locator('[data-act="grpseg:pessoas"]').click();
+  await expect(page.locator('#view .furo')).toHaveCount(0);
 });

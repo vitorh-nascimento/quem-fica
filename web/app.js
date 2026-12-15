@@ -400,6 +400,17 @@ function saveNick(v){
   C.setNick(v).then(()=>{S.toast=(v?`Pronto: agora você aparece como ${esc(v)}.`:'Pronto: você aparece com seu nome.')+(C.myPid()?'':' Pra valer nos jogos, toque em “Quem sou eu”.');render()})
     .catch(e=>{console.error(e);S.toast='Não deu pra salvar o apelido. Confira a internet e tente de novo.';render()});
 }
+/* zera faltas, ranking, partidas e estatísticas; jogadores, jogos e presenças ficam */
+function zerarRanking(){
+  S.players.forEach(p=>p.furos=0);S.h=[];S.ev=[];S.st={a:0,b:0};
+  for(const k in (S.pres||{}))for(const id in S.pres[k]){
+    const o=S.pres[k][id];if(!o.nf&&!o.late)continue;
+    delete o.nf;delete o.late;
+    const vazio=!o.s&&!o.pg;if(vazio)delete S.pres[k][id];
+    if(inGroup)QF().pres(k,+id,vazio?null:o);
+    if(!Object.keys(S.pres[k]).length)delete S.pres[k];
+  }
+}
 /* apaga um jogador da lista, dos times e das presenças; partidas antigas continuam guardadas */
 function delPlayer(id){
   S.players=S.players.filter(p=>p.id!==id);
@@ -499,13 +510,14 @@ function grupoAjustes(){
     ${nav('nick','Meu apelido','Como você aparece no grupo')}
     ${nav('pickme','Quem sou eu','Qual nome da lista é você')}
     ${nav('grps','Meus grupos','Trocar ou criar outro')}
-    ${adm?nav('newinv','Trocar link de convite','O link antigo para de funcionar')+nav('backup','Salvar backup','Baixa um arquivo com tudo'):''}
+    ${adm?nav('newinv','Trocar link de convite','O link antigo para de funcionar')+nav('backup','Salvar backup','Baixa um arquivo com tudo')+nav('zerar','Zerar faltas e ranking','Começar a contagem de novo'):''}
     ${C.isOwner()?'':nav('leave','Sair do grupo','')}
     ${nav('signout','Sair da conta','')}`}
   return`${HAS_CLOUD?accountBox():''}
   <h2>Dados do app <small>só neste aparelho</small></h2>
   <div class="row"><button class="btn sm" data-act="backup">Salvar backup</button><button class="btn sm" data-act="restore">Restaurar backup</button></div>
   <div class="row" style="margin-top:8px"><button class="btn sm" data-act="demo">Carregar exemplo</button><button class="btn sm" data-act="wipe">Apagar tudo</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn sm" data-act="zerar">Zerar faltas e ranking</button></div>
   <input type="file" id="restore" accept="application/json,.json" hidden>`;
 }
 function vGalera(){
@@ -1139,6 +1151,8 @@ document.addEventListener('click',ev=>{
     case'stat':S.stat=x;break;
     case'demo':openConfirm('Carregar dados de exemplo?','Troca o que está no app por um exemplo inventado: 6 jogadores e um vôlei na areia hoje, das 18h20 às 20h.','demook','Carregar');return;
     case'demook':closeSheet();S=exemplo();migrate();break;
+    case'zerar':openConfirm('Zerar faltas e ranking?','Faltas, pontos, vitórias, partidas e estatísticas de todo mundo voltam a zero. Jogadores e jogos ficam. Não dá pra desfazer.','zerarok','Zerar tudo');return;
+    case'zerarok':closeSheet();zerarRanking();S.toast='Pronto, faltas e ranking zerados.';break;
     case'wipe':openConfirm('Apagar tudo?','Jogadores, jogos, partidas e estatísticas somem deste aparelho. Não dá pra desfazer.','wipeok','Apagar tudo');return;
     case'wipeok':closeSheet();S=emptyState();migrate();break;
     case'mark':{const e=evById(x);if(e)openMark(e);return}

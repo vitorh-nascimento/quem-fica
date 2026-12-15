@@ -307,7 +307,8 @@ async function boot() {
   C.pres = (k, pid, v) => {
     if (C.status !== 'ready') return;
     const ref = doc(db, 'grupos', C.gid, 'presencas', k);
-    setDoc(ref, { r: { [pid]: v ? clean(v) : deleteField() } }, { merge: true }).catch(err);
+    // mergeFields troca a resposta inteira do jogador; com merge: true a marca de falta tirada (nf/late) ficava no servidor
+    setDoc(ref, { r: { [pid]: v ? clean(v) : deleteField() } }, { mergeFields: ['r.' + pid] }).catch(err);
   };
   function err(e) { console.error(e); C.error = e.code === 'permission-denied' ? 'Só quem organiza pode mudar isso.' : 'Não deu pra salvar agora. Vai tentar de novo quando a internet voltar.'; emit('status'); }
 }

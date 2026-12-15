@@ -8,6 +8,8 @@
 - **Pontos no ranking:** vitória vale 3, cada dia jogado vale 1, falta tira 2. Tem um ranking por jogo e um do grupo. O ranking de cada jogo conta só as partidas feitas a partir desta versão.
 - **Terminar partida** numa tela só: toque em quem venceu e ponha o placar se quiser.
 - **Convidado** entra direto na chamada, e quem chega atrasado perde a falta ao ser marcado como presente.
+- **Zerar faltas e ranking:** quem organiza encontra em **Grupo › Ajustes**. Jogadores e jogos ficam.
+- Faltas: a falta tirada voltava sozinha no grupo, até em quem tinha comparecido. Corrigido.
 
 ---
 
