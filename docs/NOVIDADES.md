@@ -1,5 +1,13 @@
 # Novidades do Quem Fica
 
+## Versão 0.7 · 17 de dezembro de 2026
+
+- **Só finalizar:** no fim da partida dá pra salvar o resultado sem revanche, sorteio ou rodízio.
+- **Montar na mão:** em **Times**, escolha quem vai no Laranja e no Azul.
+- **Partidas:** em **Grupo**, o histórico de todo o grupo ou de uma pessoa só.
+
+---
+
 ## Versão 0.6 · 14 de dezembro de 2026
 
 **Tudo dentro do jogo.** Toque num jogo e siga os passos: Presença, Chamada, Times e Placar, com Ranking e Regras do lado. Embaixo ficaram só **Jogos** e **Grupo**.

@@ -434,3 +434,47 @@ test('terminar partida: placar digitado escolhe o vencedor', async ({ page }) =>
   const h = (await state(page)).h[0];
   expect([h.w, h.sa, h.sb, h.u]).toEqual(['b', 8, 12, undefined]);
 });
+
+test('só finalizar: a partida conta e os times continuam', async ({ page }) => {
+  await exemplo(page);
+  await chamada(page);
+  await act(page, 'step:times').click();
+  await act(page, 'draw').click();
+  await sheet(page).getByRole('button', { name: 'Bora jogar' }).click();
+  const antes = await state(page);
+  await act(page, 'finq').click();
+  await act(page, 'fw:a').click();
+  await act(page, 'fok').click();
+  await sheet(page).getByRole('button', { name: /^Só finalizar/ }).click();
+  const s = await state(page);
+  expect(s.h).toHaveLength(1);
+  expect(s.h[0].w).toBe('a');
+  expect([s.A, s.B, s.Q]).toEqual([antes.A, antes.B, antes.Q]);
+});
+
+test('montar times na mão e ver as partidas do grupo e da pessoa', async ({ page }) => {
+  await exemplo(page);
+  await chamada(page);
+  await act(page, 'step:times').click();
+  await page.getByRole('button', { name: 'Montar na mão' }).click();
+  for (const b of ['Ana: Laranja', 'Bruno: Laranja', 'Carla: Azul']) await sheet(page).getByRole('button', { name: b }).click();
+  await page.screenshot({ path: 'test-results/montar.png', animations: 'disabled' });
+  await sheet(page).getByRole('button', { name: 'Usar esses times' }).click();
+  let s = await state(page);
+  expect(nomes(s, s.A)).toEqual(['Ana', 'Bruno']);
+  expect(nomes(s, s.B)).toEqual(['Carla']);
+  expect(s.Q).toHaveLength(3);
+  await act(page, 'step:placar').click();
+  await act(page, 'finq').click();
+  await act(page, 'fw:b').click();
+  await act(page, 'fok').click();
+  await sheet(page).getByRole('button', { name: /^Só finalizar/ }).click();
+  await act(page, 'tab:galera').click();
+  await act(page, 'grpseg:partidas').click();
+  await expect(page.locator('.partidas li')).toContainText('venceu Azul');
+  await page.screenshot({ path: 'test-results/partidas.png' });
+  await page.locator('#histp').selectOption({ label: 'Ana' });
+  await expect(page.locator('.partidas li')).toContainText('Perdeu');
+  await page.locator('#histp').selectOption({ label: 'Carla' });
+  await expect(page.locator('.partidas li')).toContainText('Venceu');
+});

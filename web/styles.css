@@ -311,3 +311,11 @@ body[data-sp=futevolei],.sp-futevolei{--sp:#0aa6b8;--spt:#fff;--sps:#d7f4f7}
 .gseg{display:flex;margin-bottom:12px}
 .gseg button{flex:1}
 .mem .nm{display:block;text-align:left;padding:0;min-height:44px}
+/* montar times na mão e histórico de partidas */
+.mao li{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}
+.mao li>span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.mao small{display:block;color:var(--mute);font-weight:400}
+.partidas li{padding:10px 0;border-bottom:1px solid var(--line)}
+.partidas p{display:flex;align-items:center;gap:6px;margin:0 0 4px}
+.partidas em{margin-left:auto;font-style:normal;font-weight:600;font-size:14px}
+.partidas small{color:var(--mute);overflow-wrap:anywhere}

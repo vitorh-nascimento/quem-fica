@@ -86,7 +86,7 @@ const visitor=()=>ready()&&QF().isVisitor();
 const isV=p=>!!p.v;
 /* quem pode mexer no placar: sem nuvem, todo mundo; com nuvem, quem pegou a marcação (ou, se ninguém pegou, quem organiza) */
 const canScore=()=>{if(!ready())return true;const C=QF(),m=C.group.marcador;return m?m===C.user.uid:C.isAdmin()};
-const SCORE='add minus who pl st undo fin finq finok finmix fw fok su sst clk clkr hed hw hst hok hapaga hapagaok'.split(' ');
+const SCORE='add minus who pl st undo fin finq finok finso finmix fw fok su sst clk clkr hed hw hst hok hapaga hapagaok'.split(' ');
 function save(){
   if(!inGroup){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
   const ui={};LOCAL_KEYS.forEach(k=>ui[k]=S[k]);try{localStorage.setItem('quemfica.ui',JSON.stringify(ui))}catch(e){}
@@ -278,8 +278,9 @@ function makePlan(w){
   }
   return p;
 }
+const saveMatch=p=>S.h.unshift({m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,d:today(),...(p.u?{u:p.u}:{}),...doJogo()});
 function applyPlan(p){
-  S.h.unshift({m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,d:today(),...(p.u?{u:p.u}:{}),...doJogo()});
+  saveMatch(p);
   S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;newMatch();
 }
 function finish(w){plan=makePlan(w);openFinish(plan)}
@@ -295,9 +296,36 @@ function addStat(pid,k,v){
 function togglePres(id){
   const N=S.per;
   if(S.present.includes(id)){['present','A','B','Q'].forEach(k=>S[k]=S[k].filter(x=>x!==id))}
-  else{const e=liveEv();if(e){derive(e);if(!e.conf.includes(id)&&!e.wait.includes(id))setPres(e,id,'vai');setNf(occ(e),id,false)}
-    S.present.push(id);const t=S.A.length<=S.B.length?['A','B']:['B','A'],k=t.find(k=>S[k].length<N);S[k||'Q'].push(id)}
+  else{chegou(id);const t=S.A.length<=S.B.length?['A','B']:['B','A'],k=t.find(k=>S[k].length<N);S[k||'Q'].push(id)}
   save();render();
+}
+/* marca presente no jogo de hoje (e na resposta do jogo, tirando a falta) */
+function chegou(id){
+  const e=liveEv();if(e){derive(e);if(!e.conf.includes(id)&&!e.wait.includes(id))setPres(e,id,'vai');setNf(occ(e),id,false)}
+  S.present.push(id);
+}
+/* times na mão: rascunho {id:'a'|'b'}; só vale ao tocar em "Usar esses times" */
+let mao={};
+function openMao(){
+  const el=sheet.firstElementChild,aberto=el&&el.getAttribute('aria-label')==='Montar times';
+  const na=k=>Object.values(mao).filter(v=>v===k).length,a=na('a'),b=na('b');
+  const linha=p=>`<li><span>${esc(p.n)}${S.present.includes(p.id)?'':' <small>não marcado</small>'}</span>${['a','b'].map(k=>`<button class="btn sm ${mao[p.id]===k?'win-'+k:''}" data-act="mt:${p.id}:${k}" aria-pressed="${mao[p.id]===k}" aria-label="${esc(p.n)}: ${SIDE[k]}">${SIDE[k]}</button>`).join('')}</li>`;
+  const todos=[...S.present.map(P),...S.players.filter(p=>!isV(p)&&!S.present.includes(p.id)).sort(byName)];
+  const html=`<h3>Montar os times</h3><p>Toque no time de cada um. Quem ficar sem time espera na fila.</p>
+  <ul class="list mao">${todos.map(linha).join('')||'<li class="empty">Cadastre a galera na aba Grupo primeiro.</li>'}</ul>
+  <p class="explain" style="margin:10px 0">${SIDE.a}: ${a} · ${SIDE.b}: ${b}</p>
+  <div class="grid2"><button class="btn" data-act="close">Cancelar</button><button class="btn dark" data-act="maook" ${a&&b?'':'disabled'}>Usar esses times</button></div>`;
+  // já aberto: troca só o miolo, sem repetir a animação nem perder a rolagem
+  if(aberto){const y=el.scrollTop;el.innerHTML=html;el.scrollTop=y}else openSheet('Montar times',html);
+}
+function usarMao(){
+  const ids=S.players.map(p=>p.id).filter(id=>mao[id]),mesmo=(x,y)=>[...x].sort().join()===[...y].sort().join(),antes=[S.A,S.B];
+  ids.filter(id=>!S.present.includes(id)).forEach(chegou);
+  S.A=S.present.filter(id=>mao[id]==='a');S.B=S.present.filter(id=>mao[id]==='b');
+  const fora=S.present.filter(id=>!mao[id]);
+  S.Q=[...S.Q.filter(id=>fora.includes(id)),...fora.filter(id=>!S.Q.includes(id))];
+  S.per=Math.max(S.A.length,S.B.length);
+  if(!mesmo(antes[0],S.A)||!mesmo(antes[1],S.B)){S.st={a:0,b:0};newMatch()} // times novos, placar do zero
 }
 
 /* muda o tamanho dos times e redistribui quem está presente */
@@ -327,7 +355,7 @@ function vJogo(){
   <div class="board">${side('a')}${side('b')}</div>
   ${durS()?`<div class="clock"><b id="clk">${fmt(clockLeft())}</b><button class="btn sm dark" data-act="clk">${S.clk.run?'Pausar':'Iniciar'}</button><button class="btn sm" data-act="clkr">Zerar</button></div>`:''}
   <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
-  ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><button class="btn" data-act="fin:${w}">Confirmar e próxima partida</button></div>`:
+  ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><button class="btn" data-act="fin:${w}">Confirmar resultado</button></div>`:
   `<div class="row"><button class="btn lime big-btn" data-act="finq">Terminar partida</button></div>`}
   <h2>Em quadra</h2>
   <div class="court">${team('a')}${team('b')}</div>
@@ -341,7 +369,7 @@ function vTimes(){
   <div class="adm thead"><label for="tsize">Times de</label><select id="tsize">${sizes.map(v=>`<option value="${v}" ${v===N?'selected':''}>${v}x${v}</option>`).join('')}</select></div>
   ${cabe>=2&&cabe<N?`<div class="note adm"><span>${n} presentes: dá ${cabe}x${cabe}.</span><button class="btn sm lime" data-act="size:${cabe}">Jogar ${cabe}x${cabe}</button></div>`:''}
   <div class="teams">${teamCard('a')}${teamCard('b')}</div>
-  <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button>${S.Q.length?'<button class="btn" data-act="fill">Completar com a fila</button>':''}</div>
+  <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button><button class="btn" data-act="mao">Montar na mão</button>${S.Q.length?'<button class="btn" data-act="fill">Completar com a fila</button>':''}</div>
   ${S.Q.length?`<h2>Fila <small>${S.Q.length} esperando</small></h2><ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}</span></li>`).join('')}</ul>`:''}
   ${today_.length?`<h2>Partidas de hoje <small>${today_.length}</small></h2>
   <p class="explain">Errou o resultado? Toque na partida pra corrigir.</p>
@@ -503,6 +531,20 @@ function grupoRanking(){
   return`<h2 style="margin-top:0">Pontos</h2>${tabelaPontos()}<h2>Estatísticas</h2>
   <div class="chips">${Object.entries(SP).map(([k,v])=>`<button class="chip ${grpSp===k?'on':''}" data-act="grpsp:${k}">${v.n}</button>`).join('')}</div>${stats}`;
 }
+/* histórico: todas as partidas do grupo ou só as de uma pessoa, por dia e jogo */
+let histP=0;
+function grupoPartidas(){
+  const jogou=new Set(S.h.flatMap(h=>[...h.a,...h.b])),gente=S.players.filter(p=>jogou.has(p.id)).sort(byName),meu=ready()?QF().myPid():0;
+  if(histP&&!jogou.has(histP))histP=0;
+  const lado=(h,id)=>h.a.includes(id)?'a':h.b.includes(id)?'b':null;
+  const hs=[...S.h].filter(h=>!histP||lado(h,histP)).sort((x,y)=>y.d.localeCompare(x.d)||y.m-x.m),v=hs.filter(h=>lado(h,histP)===h.w).length;
+  if(!S.h.length)return'<p class="empty">As partidas aparecem aqui depois da primeira finalizada.</p>';
+  const dias=new Map();hs.forEach(h=>{const k=h.d+'|'+(h.jg||h.sp);dias.set(k,[...(dias.get(k)||[]),h])});
+  const linha=h=>`<li><p><span class="tag a">${SIDE.a}</span> <b>${placar(h.sa,h.sb,h.u)||'×'}</b> <span class="tag b">${SIDE.b}</span><em>${histP?(lado(h,histP)===h.w?'Venceu':'Perdeu'):'venceu '+SIDE[h.w]}</em></p><small>${SIDE.a}: ${names(h.a)}<br>${SIDE.b}: ${names(h.b)}</small></li>`;
+  return`<div class="thead"><label for="histp">Ver de</label><select id="histp"><option value="0">Todo o grupo</option>${gente.map(p=>`<option value="${p.id}" ${p.id===histP?'selected':''}>${esc(p.n)}${p.id===meu?' (você)':''}</option>`).join('')}</select></div>
+  <p class="explain">${histP?`${hs.length} partida${hs.length===1?'':'s'} · ${v} vitória${v===1?'':'s'} · ${hs.length-v} derrota${hs.length-v===1?'':'s'}`:`${hs.length} partida${hs.length===1?'':'s'}`}</p>
+  ${[...dias.values()].map((l,i)=>{const h=l[0],d=new Date(h.d+'T12:00'),e=h.jg&&evById(h.jg);return`<details class="more"${i?'':' open'}><summary>${cap(DOW[d.getDay()])}, ${dmy(d)} · ${esc(e?e.n:SP[h.sp].n)} <small>${l.length}</small></summary><ul class="list partidas">${l.map(linha).join('')}</ul></details>`}).join('')}`;
+}
 function grupoAjustes(){
   const nav=(act,t,s)=>`<button class="navrow" data-act="${act}"><span><b>${t}</b>${s?`<small>${s}</small>`:''}</span><i>›</i></button>`;
   if(ready()){const C=QF(),adm=C.isAdmin();
@@ -523,8 +565,8 @@ function grupoAjustes(){
 function vGalera(){
   const toast=S.toast&&S.tab==='galera'?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:'';
   return`${toast}<h2 style="margin-top:0">${ready()?esc(QF().group.nome):'Galera deste aparelho'} <small>${S.players.filter(p=>!isV(p)).length} jogadores</small></h2>
-  <div class="seg gseg">${[['pessoas','Pessoas'],['ranking','Ranking'],['ajustes','Ajustes']].map(([k,t])=>`<button class="${grpSeg===k?'on':''}" data-act="grpseg:${k}">${t}</button>`).join('')}</div>
-  ${{pessoas:grupoPessoas,ranking:grupoRanking,ajustes:grupoAjustes}[grpSeg]()}`;
+  <div class="seg gseg">${[['pessoas','Pessoas'],['ranking','Ranking'],['partidas','Partidas'],['ajustes','Ajustes']].map(([k,t])=>`<button class="${grpSeg===k?'on':''}" data-act="grpseg:${k}">${t}</button>`).join('')}</div>
+  ${{pessoas:grupoPessoas,ranking:grupoRanking,partidas:grupoPartidas,ajustes:grupoAjustes}[grpSeg]()}`;
 }
 let pendingRestore=null;
 function exportBackup(){
@@ -748,6 +790,7 @@ function openFinish(p){
   const res=placar(Math.max(p.sa,p.sb),Math.min(p.sa,p.sb),p.u),titulo=`${SIDE[p.w]} venceu ${res}`;
   if(p.noq)return openSheet('Fim de partida',`<h3>${titulo}</h3><p>Todo mundo está jogando. Como vai ser a próxima?</p>
   <div class="grid2"><button class="btn" data-act="finmix">Misturar times</button><button class="btn dark" data-act="finok">Revanche</button></div>
+  <button class="btn" style="width:100%;margin-top:8px" data-act="finso">Só finalizar, sem próxima partida</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Voltar sem salvar</button>`);
   const rows=p.both?`<div class="rr"><b>Campeão</b><span><span class="tag ${p.w}">${SIDE[p.w]}</span> chegou a ${S.max} vitórias seguidas: os dois times saem.</span></div>
     <div class="rr"><b>Novo ${SIDE.a}</b><span>${names(p.A)}</span></div><div class="rr"><b>Novo ${SIDE.b}</b><span>${names(p.B)}</span></div>`
@@ -755,7 +798,8 @@ function openFinish(p){
     <div class="rr"><b>Saem</b><span>${names(p.out)}</span></div><div class="rr"><b>Entram</b><span>${names(p.inn)}</span></div>
     ${p.back.length?`<div class="rr"><b>Continuam</b><span>${names(p.back)} <small>(sorteio do ${SIDE[p.l]})</small></span></div>`:''}`;
   openSheet('Fim de partida',`<h3>${titulo}</h3><p>Confira o rodízio antes da próxima partida.</p><div class="rot2">${rows}<div class="rr"><b>Fila</b><span>${names(p.Q)}</span></div></div>
-  <div class="grid2"><button class="btn" data-act="close">Voltar ao jogo</button><button class="btn dark" data-act="finok">Confirmar rodízio</button></div>`);
+  <div class="grid2"><button class="btn" data-act="close">Voltar ao jogo</button><button class="btn dark" data-act="finok">Confirmar rodízio</button></div>
+  <button class="btn" style="width:100%;margin-top:8px" data-act="finso">Só finalizar, sem rodízio</button>`);
 }
 
 /* corrigir uma partida que já terminou: vencedor e placar */
@@ -1068,6 +1112,7 @@ document.addEventListener('click',ev=>{
     case'newp':openPlayer(0,x==='1');return;
     case'editp':openPlayer(+x);return;
     case'finok':closeSheet();if(plan){applyPlan(plan);plan=null}break;
+    case'finso':closeSheet();if(plan){saveMatch(plan);plan=null;S.st={a:0,b:0};newMatch();S.toast='Partida salva. Os times continuam como estão.'}break;
     case'evcopy':{const e=evById(x);try{navigator.clipboard.writeText(inviteTxt(e)).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
     case'evdelok':closeSheet();if(!member())presKeys(x).forEach(k=>{for(const pid in S.pres[k]){const v=S.pres[k][pid],p=S.players.find(p=>p.id===+pid);if(p&&(v.late||v.nf))p.furos=(p.furos||0)+1}});S.evs=S.evs.filter(e=>e.id!==x);if(S.live===x)S.live=null;evSync(x,null,presKeys(x));S.evOpen=null;break;
     case'evedit':openEvForm(evById(x));return;
@@ -1135,6 +1180,9 @@ document.addEventListener('click',ev=>{
     case'sst':setDraft(x,draft[x]+ +y);return;
     case'finmix':closeSheet();if(plan){const antes=[...plan.A];[plan.A,plan.B]=mixTeams([...plan.A,...plan.B],antes);plan.st={a:0,b:0};plan.msg='Times misturados. Bora pra próxima.';applyPlan(plan);plan=null}break;
     case'size':setSize(+x);break;
+    case'mao':mao={};S.A.forEach(i=>mao[i]='a');S.B.forEach(i=>mao[i]='b');openMao();return;
+    case'mt':if(mao[+x]===y)delete mao[+x];else mao[+x]=y;openMao();return;
+    case'maook':closeSheet();usarMao();S.toast='';break;
     case'toast':S.toast='';break;
     case'clk':{const c=S.clk;if(c.run){c.left=clockLeft();c.run=false}else{c.at=Date.now();c.run=true}break}
     case'clkr':S.clk={left:durS(),run:false,at:0};break;
@@ -1235,7 +1283,7 @@ document.addEventListener('input',ev=>{
   const m=/^sc-([ab])$/.exec(ev.target.id);if(m){setDraft(m[1],parseInt(ev.target.value.replace(/\D/g,''),10)||0);return}
   if(ev.target.id==='ef-date'){const d=ev.target.value.replace(/\D/g,'').slice(0,8);ev.target.value=d.length>4?d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4):d.length>2?d.slice(0,2)+'/'+d.slice(2):d}
 });
-document.addEventListener('change',ev=>{if(/^hs-[ab]$/.test(ev.target.id)&&hd){openHist();return}if(ev.target.id==='tsize'){if(member())return;setSize(+ev.target.value);save();render();return}if(ev.target.id==='ef-grupo'){const g=myGroups.find(g=>g.gid===ev.target.value);if(g)$('ef-conv').innerHTML=convTxt(g.nome,g.pessoas)}if(ev.target.id==='ef-rep')$('evf').dataset.rep=ev.target.value;if(ev.target.id==='ef-pay')$('evf').dataset.pay=ev.target.value});
+document.addEventListener('change',ev=>{if(/^hs-[ab]$/.test(ev.target.id)&&hd){openHist();return}if(ev.target.id==='histp'){histP=+ev.target.value;render();return}if(ev.target.id==='tsize'){if(member())return;setSize(+ev.target.value);save();render();return}if(ev.target.id==='ef-grupo'){const g=myGroups.find(g=>g.gid===ev.target.value);if(g)$('ef-conv').innerHTML=convTxt(g.nome,g.pessoas)}if(ev.target.id==='ef-rep')$('evf').dataset.rep=ev.target.value;if(ev.target.id==='ef-pay')$('evf').dataset.pay=ev.target.value});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 setInterval(()=>{const c=$('clk');if(c&&S.clk.run){c.textContent=fmt(clockLeft());if(clockLeft()<=0){S.clk.left=0;S.clk.run=false;save();render()}}},250);
 
