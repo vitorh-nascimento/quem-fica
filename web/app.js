@@ -495,7 +495,7 @@ function pontos(jg){
   return S.players.filter(p=>jg||!isV(p)).map(p=>{
     const hs=S.h.filter(h=>(!jg||h.jg===jg)&&(h.a.includes(p.id)||h.b.includes(p.id)));
     const v=hs.filter(h=>h[h.w].includes(p.id)).length,dias=new Set(hs.map(h=>(h.jg||'')+h.d)).size;
-    const f=jg?presKeys(jg).filter(k=>{const r=S.pres[k][p.id];return r&&(r.nf||r.late)}).length:furosOf(p.id);
+    const f=jg?presKeys(jg).filter(k=>temFalta(k,p.id)).length:furosOf(p.id);
     return{n:p.n,v,dias,f,t:v*3+dias-f*2};
   }).filter(r=>r.dias||r.f).sort((a,b)=>b.t-a.t||a.f-b.f||a.n.localeCompare(b.n,'pt-BR'));
 }
@@ -940,7 +940,9 @@ function setPres(e,pid,st,late){
   if(inGroup)QF().pres(k,pid,r[pid]||null); // sem grupo (ou offline, sem o Firebase carregado) a presença fica só no aparelho
 }
 /* faltas: as antigas (no cadastro) + em cada ocorrência, quem não veio (nf) ou desistiu depois do prazo (late); conta 1 por jogo */
-function furosOf(pid){let n=P(pid).furos||0;for(const k in (S.pres||{})){const v=S.pres[k][pid];if(v&&(v.late||v.nf))n++}return n}
+/* jogo cancelado não dá falta: a marca fica guardada e volta a valer se desfizerem o cancelamento */
+function temFalta(k,pid){const v=S.pres[k][pid],i=k.lastIndexOf('@'),e=evById(k.slice(0,i));return!!v&&!!(v.late||v.nf)&&!(e&&(e.cx||[]).includes(k.slice(i+1)))}
+function furosOf(pid){let n=P(pid).furos||0;for(const k in (S.pres||{}))if(temFalta(k,pid))n++;return n}
 /* grava ou tira a marca de "não veio" na resposta do jogo; refazer a chamada não conta de novo */
 function setNf(k,pid,on){
   const r=(S.pres||{})[k],o=r&&r[pid];if(!o||!!o.nf===on)return;
@@ -1114,7 +1116,7 @@ document.addEventListener('click',ev=>{
     case'finok':closeSheet();if(plan){applyPlan(plan);plan=null}break;
     case'finso':closeSheet();if(plan){saveMatch(plan);plan=null;S.st={a:0,b:0};newMatch();S.toast='Partida salva. Os times continuam como estão.'}break;
     case'evcopy':{const e=evById(x);try{navigator.clipboard.writeText(inviteTxt(e)).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
-    case'evdelok':closeSheet();if(!member())presKeys(x).forEach(k=>{for(const pid in S.pres[k]){const v=S.pres[k][pid],p=S.players.find(p=>p.id===+pid);if(p&&(v.late||v.nf))p.furos=(p.furos||0)+1}});S.evs=S.evs.filter(e=>e.id!==x);if(S.live===x)S.live=null;evSync(x,null,presKeys(x));S.evOpen=null;break;
+    case'evdelok':closeSheet();if(!member())presKeys(x).forEach(k=>{for(const pid in S.pres[k]){const p=S.players.find(p=>p.id===+pid);if(p&&temFalta(k,pid))p.furos=(p.furos||0)+1}});S.evs=S.evs.filter(e=>e.id!==x);if(S.live===x)S.live=null;evSync(x,null,presKeys(x));S.evOpen=null;break;
     case'evedit':openEvForm(evById(x));return;
     case'pix':{const e=evById(x);if(e&&e.pix)openPix(e);return}
     case'pixcopy':{const t=$('pixcode');t.select();try{navigator.clipboard.writeText(t.value).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
@@ -1146,13 +1148,13 @@ document.addEventListener('click',ev=>{
       <button class="btn dark" style="width:100%" data-act="evcxok:${e.id}">${e.rep?`Cancelar só o de ${dt}`:'Cancelar o jogo'}</button>
       <button class="btn" style="width:100%;margin-top:8px" data-act="evdel:${e.id}">${e.rep?'Acabar com o jogo semanal (excluir)':'Excluir da agenda'}</button>
       <button class="btn" style="width:100%;margin-top:8px" data-act="close">Voltar</button>`);return}
-    case'evcxok':{closeSheet();const e=evById(x);if(!e)break;const d=ymd(nextDate(e)),t0=today();e.cx=(e.cx||[]).filter(v=>v>=t0&&v!==d).concat(d);evSync(e.id,e,[]);
+    case'evcxok':{closeSheet();const e=evById(x);if(!e)break;const d=ymd(nextDate(e));e.cx=(e.cx||[]).filter(v=>v!==d).concat(d);evSync(e.id,e,[]);
       openSheet('Jogo cancelado',`<h3>Jogo cancelado</h3><p>Ele aparece como cancelado na agenda. Avise a galera:</p><div class="bubble">${esc(cxTxt(e))}<small>${hm()}</small></div>
       <div class="grid2"><button class="btn" data-act="close">Fechar</button><a target="_blank" rel="noopener" class="btn lime" href="https://wa.me/?text=${encodeURIComponent(cxTxt(e))}">Avisar no WhatsApp</a></div>`);save();render();return}
     case'evuncx':{const e=evById(x);if(e){const d=ymd(nextDate(e));e.cx=(e.cx||[]).filter(v=>v!==d);if(!e.cx.length)delete e.cx;evSync(e.id,e,[]);S.toast='O jogo está de pé de novo.'}break}
     case'evdel':{const e=evById(x);if(e)openConfirm('Excluir jogo?',`“${esc(e.n)}” sai da agenda de todo mundo e as confirmações somem.`,'evdelok:'+x,'Excluir');return}
     case'furomenos':{const id=+x,p=P(id);
-      const k=Object.keys(S.pres||{}).filter(k=>{const v=S.pres[k][id];return v&&(v.late||v.nf)}).sort((a,b)=>b.split('@')[1].localeCompare(a.split('@')[1]))[0];
+      const k=Object.keys(S.pres||{}).filter(k=>temFalta(k,id)).sort((a,b)=>b.split('@')[1].localeCompare(a.split('@')[1]))[0];
       if(k){const o=S.pres[k][id];delete o.late;delete o.nf;if(inGroup)QF().pres(k,id,o)}else if(p.furos>0)p.furos--;
       save();openPlayer(id);render();return}
     case'evstart':{const e=evById(x);if(e){const r=presOf(e);ciOff=[...e.wait,...e.conf.filter(id=>r[id]&&r[id].nf)];openCheckin(e)}return}

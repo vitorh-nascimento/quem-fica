@@ -478,3 +478,35 @@ test('montar times na mão e ver as partidas do grupo e da pessoa', async ({ pag
   await page.locator('#histp').selectOption({ label: 'Carla' });
   await expect(page.locator('.partidas li')).toContainText('Venceu');
 });
+
+test('faltas: jogo cancelado não conta, nem depois de cancelar outra semana', async ({ page }) => {
+  await exemplo(page);
+  await page.evaluate(() => { const S = JSON.parse(localStorage.getItem('quemfica.v1'));
+    const e = S.evs.find(e => e.n === 'Vôlei na areia'), ana = S.players.find(p => p.n === 'Ana');
+    e.rep = true; e.dow = 4; S.pres[e.id + '@2026-12-10'][ana.id] = { s: 'nao', at: 1, late: true };
+    localStorage.setItem('quemfica.v1', JSON.stringify(S));
+    Storage.prototype.setItem = () => {}; }); // o app salva ao sair e apagaria a marca injetada
+  await page.reload();
+  const faltaDaAna = async () => {
+    await act(page, 'tab:galera').click();
+    await act(page, 'grpseg:pessoas').click();
+    await page.locator('.roster').getByRole('button', { name: /Ana/ }).click();
+    return sheet(page);
+  };
+  const cancelar = async dia => {
+    await act(page, 'tab:agenda').click();
+    await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+    await act(page, 'step:presenca').click();
+    await page.getByRole('button', { name: 'Cancelar jogo' }).click();
+    await sheet(page).getByRole('button', { name: `Cancelar só o de ${dia}` }).click();
+    await sheet(page).getByRole('button', { name: 'Fechar' }).click();
+  };
+  await expect(await faltaDaAna()).toContainText('1 falta');
+  await act(page, 'close').click();
+  await cancelar('10/12');
+  await expect(await faltaDaAna()).not.toContainText('falta');
+  await page.clock.setFixedTime(new Date('2026-12-17T10:00:00'));
+  await page.reload();
+  await cancelar('17/12');
+  await expect(await faltaDaAna()).not.toContainText('falta');
+});

@@ -2,6 +2,7 @@
 
 ## Versão 0.7 · 17 de dezembro de 2026
 
+- Faltas: jogo cancelado não dá mais falta.
 - **Só finalizar:** no fim da partida dá pra salvar o resultado sem revanche, sorteio ou rodízio.
 - **Montar na mão:** em **Times**, escolha quem vai no Laranja e no Azul.
 - **Partidas:** em **Grupo**, o histórico de todo o grupo ou de uma pessoa só.
