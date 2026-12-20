@@ -86,7 +86,7 @@ const visitor=()=>ready()&&QF().isVisitor();
 const isV=p=>!!p.v;
 /* quem pode mexer no placar: sem nuvem, todo mundo; com nuvem, quem pegou a marcação (ou, se ninguém pegou, quem organiza) */
 const canScore=()=>{if(!ready())return true;const C=QF(),m=C.group.marcador;return m?m===C.user.uid:C.isAdmin()};
-const SCORE='add minus who pl st undo fin finq finok finso finmix fw fok su sst clk clkr hed hw hst hok hapaga hapagaok'.split(' ');
+const SCORE='add minus who pl st undo moeda fin finq finok finso finmix fw fok su sst clk clkr hed hw hst hok hapaga hapagaok'.split(' ');
 function save(){
   if(!inGroup){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
   const ui={};LOCAL_KEYS.forEach(k=>ui[k]=S[k]);try{localStorage.setItem('quemfica.ui',JSON.stringify(ui))}catch(e){}
@@ -95,6 +95,10 @@ function save(){
 /* Novidades: sem servidor. Compara o grupo com o que este aparelho viu da última vez.
    Só roda quando chegam dados da nuvem; o save() guarda o que a própria pessoa mudou, pra não virar novidade. */
 let novas=[];
+/* lado da quadra: só muda o desenho neste aparelho, os times e o histórico não mudam */
+const LADO='quemfica.lado';
+const trocado=on=>document.body.classList.toggle('inv',on);
+trocado(localStorage.getItem(LADO)==='1');
 const vistoK=()=>'quemfica.visto.'+QF().gid;
 function guardaVisto(){
   const pid=QF().myPid();S.evs.forEach(derive);
@@ -349,10 +353,11 @@ function vJogo(){
   const side=s=>`<div class="side ${s}"><h3>${SIDE[s]}</h3><div class="streak">${S.st[s]?S.st[s]+(S.st[s]>1?' vitórias seguidas':' vitória seguida'):'sem vitória ainda'}</div><div class="big${lastSide===s?' pop':''}">${s==='a'?a:b}</div><div class="pts">${sp().btn.map(v=>`<button data-act="add:${s}:${v}">+${v}</button>`).join('')}<button class="minus" data-act="minus:${s}" aria-label="Tirar ponto do ${SIDE[s]}">−</button></div></div>`;
   const rule=t>0?`${sp().n} até ${t} ${sp().unit}${by2()?', vira de 2':''}`:`${sp().n}, placar livre`;
   const cnt=id=>{const n=cur.filter(e=>e.pid===id).length;return n?n+(n>1?' lances':' lance'):''};
-  const team=s=>`<ul>${(s==='a'?S.A:S.B).map(id=>`<li><button class="pl" data-act="pl:${id}"><span>${nm(id)}</span><em>${cnt(id)}</em></button></li>`).join('')||'<li class="empty">Sem jogadores</li>'}</ul>`;
+  const team=s=>`<ul class="${s}">${(s==='a'?S.A:S.B).map(id=>`<li><button class="pl" data-act="pl:${id}"><span>${nm(id)}</span><em>${cnt(id)}</em></button></li>`).join('')||'<li class="empty">Sem jogadores</li>'}</ul>`;
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   ${markerBar()}
   <div class="board">${side('a')}${side('b')}</div>
+  <div class="lados"><button class="btn sm" data-act="lado">⇄ Trocar de lado</button><button class="btn sm moeda" data-act="moeda">Cara ou coroa</button></div>
   ${durS()?`<div class="clock"><b id="clk">${fmt(clockLeft())}</b><button class="btn sm dark" data-act="clk">${S.clk.run?'Pausar':'Iniciar'}</button><button class="btn sm" data-act="clkr">Zerar</button></div>`:''}
   <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
   ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><button class="btn" data-act="fin:${w}">Confirmar resultado</button></div>`:
@@ -780,10 +785,17 @@ function openDrawChoice(){
   <button class="btn" style="width:100%;margin-top:8px" data-act="draw:primeiros">Só os ${vagas} que chegaram primeiro</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancelar</button>`);
 }
+/* cara ou coroa: quem ganha escolhe começar com a bola ou o lado */
+function openMoeda(w){
+  openSheet('Cara ou coroa',`<h3>Cara ou coroa</h3><p>${SIDE.a} é cara, ${SIDE.b} é coroa. Quem ganhar escolhe: a bola ou o lado da quadra.</p>
+  ${w?`<p class="moedares" role="status">Deu ${w==='a'?'cara':'coroa'}! <span class="tag ${w}">${SIDE[w]}</span> escolhe.</p>`:''}
+  <div class="grid2"><button class="btn ${w?'':'dark'}" data-act="moeda:joga">${w?'Jogar de novo':'Jogar a moeda'}</button><button class="btn ${w?'dark':''}" data-act="close">Pronto</button></div>`);
+}
 function openDrawn(modo){
   const fica=`${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila`;
   openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
   <div class="teams" style="margin-bottom:12px">${teamCard('a')}${teamCard('b')}</div>
+  <button class="btn" style="width:100%;margin-bottom:8px" data-act="moeda">Cara ou coroa: quem escolhe a bola</button>
   <div class="grid2"><button class="btn" data-act="draw${modo?':'+modo:''}">Sortear de novo</button><button class="btn dark" data-act="step:placar">Bora jogar</button></div>`);
 }
 function openFinish(p){
@@ -1060,7 +1072,7 @@ document.addEventListener('click',ev=>{
   const [a,x,y,z]=el.dataset.act.split(':');
   const N=S.per;
   if(ready()&&SCORE.includes(a)&&!canScore()){S.toast=QF().group.marcador?'Outra pessoa está marcando o placar. Toque em “Eu marco” pra assumir.':'Toque em “Eu marco o placar” pra marcar.';closeSheet();render();return}
-  if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback step grpseg grpsp close toast sf stat evinv evcopy rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom meu pfsp'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
+  if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback step grpseg grpsp close toast sf stat evinv evcopy rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom meu pfsp lado'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
   switch(a){
     case'signin':QF().signIn();return;
     case'signout':QF().signOut();return;
@@ -1186,6 +1198,8 @@ document.addEventListener('click',ev=>{
     case'mt':if(mao[+x]===y)delete mao[+x];else mao[+x]=y;openMao();return;
     case'maook':closeSheet();usarMao();S.toast='';break;
     case'toast':S.toast='';break;
+    case'lado':{const on=!document.body.classList.contains('inv');trocado(on);try{localStorage.setItem(LADO,on?'1':'0')}catch(e){}return}
+    case'moeda':openMoeda(x?(Math.random()<.5?'a':'b'):'');return;
     case'clk':{const c=S.clk;if(c.run){c.left=clockLeft();c.run=false}else{c.at=Date.now();c.run=true}break}
     case'clkr':S.clk={left:durS(),run:false,at:0};break;
     case'pres':togglePres(+x);return;

@@ -308,3 +308,12 @@ test('organizador: zerar limpa faltas e partidas e apaga a marca de falta na nuv
   await page.locator('[data-act="grpseg:pessoas"]').click();
   await expect(page.locator('#view .furo')).toHaveCount(0);
 });
+
+test('membro: troca o lado no próprio celular sem precisar ser organizador', async ({ page }) => {
+  await abre(page, false, { ...DADOS, live: 'eorg' }); // chamada já feita
+  await page.getByRole('button', { name: /Vôlei do Org/ }).click();
+  await page.locator('[data-act="step:placar"]').click();
+  await page.getByRole('button', { name: 'Trocar de lado' }).click();
+  await expect(page.locator('body')).toHaveClass(/inv/);
+  await expect(page.getByRole('button', { name: 'Cara ou coroa' })).toBeHidden(); // não está marcando o placar
+});

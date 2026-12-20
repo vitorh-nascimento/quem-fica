@@ -10,7 +10,8 @@
   organizadores e jogadores com permissões diferentes, vários grupos por pessoa. O modo sem conta continua.
 - **v0.5:** Pix copia-e-cola, confirmar só com o nome, faixa Novidades, cancelar e editar jogo, posição por esporte, cor por esporte, sorteio aleatório, faltas corrigidas e testes automáticos. Detalhes em [NOVIDADES.md](NOVIDADES.md).
 - **v0.6:** tudo dentro do jogo (presença, chamada, times, placar, ranking e regras), abas Jogos e Grupo, pontos com faltas e fim de partida numa tela só.
-- **v0.7 (agora):** finalizar partida sem próxima, montar times na mão e histórico de partidas do grupo e de cada pessoa.
+- **v0.7:** finalizar partida sem próxima, montar times na mão e histórico de partidas do grupo e de cada pessoa.
+- **v0.8 (agora):** trocar o lado dos times no placar e cara ou coroa.
 
 ## Próximo
 

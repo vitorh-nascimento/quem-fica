@@ -1,5 +1,12 @@
 # Novidades do Quem Fica
 
+## Versão 0.8 · 19 de dezembro de 2026
+
+- **Trocar de lado:** no **Placar**, põe o Laranja na direita ou na esquerda. Vale só no seu celular.
+- **Cara ou coroa:** no **Placar** ou depois do sorteio, quem ganhar escolhe a bola ou o lado.
+
+---
+
 ## Versão 0.7 · 17 de dezembro de 2026
 
 - Faltas: jogo cancelado não dá mais falta.

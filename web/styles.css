@@ -319,3 +319,9 @@ body[data-sp=futevolei],.sp-futevolei{--sp:#0aa6b8;--spt:#fff;--sps:#d7f4f7}
 .partidas p{display:flex;align-items:center;gap:6px;margin:0 0 4px}
 .partidas em{margin-left:auto;font-style:normal;font-weight:600;font-size:14px}
 .partidas small{color:var(--mute);overflow-wrap:anywhere}
+
+/* trocar de lado: Laranja vai pra direita */
+body.inv .board .side.a,body.inv .court .a,body.inv .teams .card.a{order:1}
+.lados{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+body.noscore [data-act="moeda"]{display:none}
+#sheet .moedares{text-align:center;font:700 24px/1.3 'Barlow Condensed',sans-serif;color:inherit}

@@ -510,3 +510,30 @@ test('faltas: jogo cancelado não conta, nem depois de cancelar outra semana', a
   await cancelar('17/12');
   await expect(await faltaDaAna()).not.toContainText('falta');
 });
+
+
+test('trocar de lado: muda só o desenho e continua depois de reabrir', async ({ page }) => {
+  await exemplo(page);
+  await chamada(page);
+  await act(page, 'step:placar').click();
+  const x = async c => (await page.locator(`.board .side.${c}`).boundingBox()).x;
+  expect(await x('a')).toBeLessThan(await x('b'));
+  const antes = await state(page);
+  await page.getByRole('button', { name: 'Trocar de lado' }).click();
+  expect(await x('a')).toBeGreaterThan(await x('b'));
+  const q = async c => (await page.locator(`.court .${c}`).boundingBox()).x; // nomes em quadra trocam junto
+  expect(await q('a')).toBeGreaterThan(await q('b'));
+  const depois = await state(page);
+  expect([depois.A, depois.B]).toEqual([antes.A, antes.B]);
+  await page.reload();
+  await expect(page.locator('body')).toHaveClass(/inv/);
+});
+
+test('cara ou coroa: a moeda escolhe um dos times', async ({ page }) => {
+  await exemplo(page);
+  await chamada(page);
+  await act(page, 'step:placar').click();
+  await page.getByRole('button', { name: 'Cara ou coroa' }).click();
+  await sheet(page).getByRole('button', { name: 'Jogar a moeda' }).click();
+  await expect(sheet(page).getByRole('status')).toHaveText(/Deu (cara! Laranja|coroa! Azul) escolhe\./);
+});
