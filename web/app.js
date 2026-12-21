@@ -282,7 +282,9 @@ function makePlan(w){
   }
   return p;
 }
-const saveMatch=p=>S.h.unshift({m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,d:today(),...(p.u?{u:p.u}:{}),...doJogo()});
+/* mesma partida (mesmo número, dia, times e placar) nunca entra duas vezes: toque duplo ou 2 celulares finalizando juntos */
+const mesma=(x,y)=>x.d===y.d&&x.m===y.m&&x.sp===y.sp&&x.w===y.w&&(x.sa||0)===(y.sa||0)&&(x.sb||0)===(y.sb||0)&&[...x.a].sort().join()===[...y.a].sort().join()&&[...x.b].sort().join()===[...y.b].sort().join();
+const saveMatch=p=>{const h={m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,d:today(),t:hm(),...(p.u?{u:p.u}:{}),...doJogo()};if(!S.h.some(x=>mesma(x,h)))S.h.unshift(h)};
 function applyPlan(p){
   saveMatch(p);
   S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;newMatch();
@@ -378,7 +380,7 @@ function vTimes(){
   ${S.Q.length?`<h2>Fila <small>${S.Q.length} esperando</small></h2><ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}</span></li>`).join('')}</ul>`:''}
   ${today_.length?`<h2>Partidas de hoje <small>${today_.length}</small></h2>
   <p class="explain">Errou o resultado? Toque na partida pra corrigir.</p>
-  <ul class="list feed hist">${today_.map((h,i)=>`<li><button data-act="hed:${S.h.indexOf(h)}"><span>${today_.length-i}. <span class="tag a">${SIDE.a}</span> ${placar(h.sa,h.sb,h.u)||'×'} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]} <em aria-hidden="true">✎</em></span></button></li>`).join('')}</ul>`:''}`;
+  <ul class="list feed hist">${today_.map((h,i)=>`<li><button data-act="hed:${S.h.indexOf(h)}"><span>${today_.length-i}. ${h.t?`<small class="hora">${h.t}</small> `:''}<span class="tag a">${SIDE.a}</span> ${placar(h.sa,h.sb,h.u)||'×'} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]} <em aria-hidden="true">✎</em></span></button></li>`).join('')}</ul>`:''}`;
 }
 const GICON='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>';
 const first=n=>esc(String(n||'').split(' ')[0]);
@@ -545,7 +547,8 @@ function grupoPartidas(){
   const hs=[...S.h].filter(h=>!histP||lado(h,histP)).sort((x,y)=>y.d.localeCompare(x.d)||y.m-x.m),v=hs.filter(h=>lado(h,histP)===h.w).length;
   if(!S.h.length)return'<p class="empty">As partidas aparecem aqui depois da primeira finalizada.</p>';
   const dias=new Map();hs.forEach(h=>{const k=h.d+'|'+(h.jg||h.sp);dias.set(k,[...(dias.get(k)||[]),h])});
-  const linha=h=>`<li><p><span class="tag a">${SIDE.a}</span> <b>${placar(h.sa,h.sb,h.u)||'×'}</b> <span class="tag b">${SIDE.b}</span><em>${histP?(lado(h,histP)===h.w?'Venceu':'Perdeu'):'venceu '+SIDE[h.w]}</em></p><small>${SIDE.a}: ${names(h.a)}<br>${SIDE.b}: ${names(h.b)}</small></li>`;
+  const rep_=h=>S.h.some(x=>x!==h&&mesma(x,h)),
+  linha=h=>`<li><p>${h.t?`<span class="hora">${h.t}</span>`:''}<span class="tag a">${SIDE.a}</span> <b>${placar(h.sa,h.sb,h.u)||'×'}</b> <span class="tag b">${SIDE.b}</span><em>${histP?(lado(h,histP)===h.w?'Venceu':'Perdeu'):'venceu '+SIDE[h.w]}</em></p>${rep_(h)?`<p class="dup">⚠ Parece repetida: igual a outra partida.${member()?'':' Toque em Editar e apague uma.'}</p>`:''}<small>${SIDE.a}: ${names(h.a)}<br>${SIDE.b}: ${names(h.b)}</small><button class="btn sm adm" data-act="hed:${S.h.indexOf(h)}">Editar ou apagar</button></li>`;
   return`<div class="thead"><label for="histp">Ver de</label><select id="histp"><option value="0">Todo o grupo</option>${gente.map(p=>`<option value="${p.id}" ${p.id===histP?'selected':''}>${esc(p.n)}${p.id===meu?' (você)':''}</option>`).join('')}</select></div>
   <p class="explain">${histP?`${hs.length} partida${hs.length===1?'':'s'} · ${v} vitória${v===1?'':'s'} · ${hs.length-v} derrota${hs.length-v===1?'':'s'}`:`${hs.length} partida${hs.length===1?'':'s'}`}</p>
   ${[...dias.values()].map((l,i)=>{const h=l[0],d=new Date(h.d+'T12:00'),e=h.jg&&evById(h.jg);return`<details class="more"${i?'':' open'}><summary>${cap(DOW[d.getDay()])}, ${dmy(d)} · ${esc(e?e.n:SP[h.sp].n)} <small>${l.length}</small></summary><ul class="list partidas">${l.map(linha).join('')}</ul></details>`}).join('')}`;
@@ -825,6 +828,8 @@ function openHist(){
   <div class="grid2" style="margin-bottom:12px"><button class="btn ${hd.w==='a'?'win-a':''}" data-act="hw:a">${SIDE.a}${hd.w==='a'?' ✓':''}</button><button class="btn ${hd.w==='b'?'win-b':''}" data-act="hw:b">${SIDE.b}${hd.w==='b'?' ✓':''}</button></div>
   <p style="margin-bottom:6px"><b>Placar</b> <small>(em ${unit}; deixe 0 × 0 se não anotou)</small></p>
   ${row('a')}${row('b')}
+  <p style="margin:12px 0 6px"><b>Horário</b> <small>(quando terminou)</small></p>
+  <input id="hs-t" type="time" value="${hd.t||''}" aria-label="Horário da partida" style="width:100%">
   <div class="grid2" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn dark" id="hs-ok" data-act="hok"></button></div>
   <button class="btn" style="width:100%;margin-top:8px" data-act="hapaga">Apagar esta partida</button>`);
   histLabel();
@@ -1185,12 +1190,12 @@ document.addEventListener('click',ev=>{
     case'fw':if(!draft)return;draft.w=x; // escolheu o vencedor: se o placar diz o contrário, troca os números
       if(draft.a!==draft.b&&(draft.a>draft.b?'a':'b')!==x){[draft.a,draft.b]=[draft.b,draft.a];$('sc-a').value=draft.a;$('sc-b').value=draft.b}scoreLabel();return;
     case'fok':{const{a,b,u,w}=draft||{};if(!w||a===b&&a>0)return;plan=makePlan(w);Object.assign(plan,{sa:a,sb:b,u});openFinish(plan);return}
-    case'hed':{const h=S.h[+x];if(!h)return;hd={i:+x,w:h.w,a:h.sa||0,b:h.sb||0,u:h.u||''};openHist();return}
-    case'hw':if(hd){hd.w=x;if(hd.a!==hd.b&&(hd.a>hd.b?'a':'b')!==x)[hd.a,hd.b]=[hd.b,hd.a];openHist()}return;
-    case'hst':if(hd)setHd(x,hd[x]+ +y);return;
-    case'hok':{closeSheet();const h=hd&&S.h[hd.i];if(!h)break;const{a,b,w}=hd;if(a===b&&a>0)return;Object.assign(h,{w,sa:a,sb:b});hd=null;S.toast='Resultado corrigido.';break}
-    case'hapaga':openConfirm('Apagar partida?','A partida sai do histórico e das vitórias no ranking. Os pontos anotados de cada jogador continuam.','hapagaok','Apagar');return;
-    case'hapagaok':closeSheet();if(hd){S.h.splice(hd.i,1);hd=null;S.toast='Partida apagada.'}break;
+    case'hed':{const h=S.h[+x];if(!h)return;if(member())return;hd={i:+x,w:h.w,a:h.sa||0,b:h.sb||0,u:h.u||'',t:h.t||''};openHist();return}
+    case'hw':if(hd&&!member()){hd.w=x;if(hd.a!==hd.b&&(hd.a>hd.b?'a':'b')!==x)[hd.a,hd.b]=[hd.b,hd.a];openHist()}return;
+    case'hst':if(hd&&!member())setHd(x,hd[x]+ +y);return;
+    case'hok':{closeSheet();if(member())break;const h=hd&&S.h[hd.i];if(!h)break;const{a,b,w}=hd;if(a===b&&a>0)return;Object.assign(h,{w,sa:a,sb:b});if(hd.t)h.t=hd.t;else delete h.t;hd=null;S.toast='Partida corrigida.';break}
+    case'hapaga':if(member())return;openConfirm('Apagar partida?','A partida sai do histórico e das vitórias no ranking. Os pontos anotados de cada jogador continuam.','hapagaok','Apagar');return;
+    case'hapagaok':closeSheet();if(hd&&!member()){S.h.splice(hd.i,1);hd=null;S.toast='Partida apagada.'}break;
     case'sst':setDraft(x,draft[x]+ +y);return;
     case'finmix':closeSheet();if(plan){const antes=[...plan.A];[plan.A,plan.B]=mixTeams([...plan.A,...plan.B],antes);plan.st={a:0,b:0};plan.msg='Times misturados. Bora pra próxima.';applyPlan(plan);plan=null}break;
     case'size':setSize(+x);break;
@@ -1295,11 +1300,12 @@ document.addEventListener('submit',ev=>{
   else{const nid=S.nid++,c=esp[S.sp];S.players.push({id:nid,n,l:3,p:c.p,fx:c.fx,esp,mok:true,furos:0,...ex});if(newHere){S.toast=`${esc(n)} entrou no jogo de hoje.`;togglePres(nid)}else{S.toast=`${esc(n)} entrou no grupo.`;save();render()}}
 });
 document.addEventListener('input',ev=>{
+  if(ev.target.id==='hs-t'&&hd){hd.t=ev.target.value;return}
   const hm_=/^hs-([ab])$/.exec(ev.target.id);if(hm_&&hd){hd[hm_[1]]=Math.min(999,parseInt(ev.target.value.replace(/\D/g,''),10)||0);if(hd.a!==hd.b)hd.w=hd.a>hd.b?'a':'b';histLabel();return}
   const m=/^sc-([ab])$/.exec(ev.target.id);if(m){setDraft(m[1],parseInt(ev.target.value.replace(/\D/g,''),10)||0);return}
   if(ev.target.id==='ef-date'){const d=ev.target.value.replace(/\D/g,'').slice(0,8);ev.target.value=d.length>4?d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4):d.length>2?d.slice(0,2)+'/'+d.slice(2):d}
 });
-document.addEventListener('change',ev=>{if(/^hs-[ab]$/.test(ev.target.id)&&hd){openHist();return}if(ev.target.id==='histp'){histP=+ev.target.value;render();return}if(ev.target.id==='tsize'){if(member())return;setSize(+ev.target.value);save();render();return}if(ev.target.id==='ef-grupo'){const g=myGroups.find(g=>g.gid===ev.target.value);if(g)$('ef-conv').innerHTML=convTxt(g.nome,g.pessoas)}if(ev.target.id==='ef-rep')$('evf').dataset.rep=ev.target.value;if(ev.target.id==='ef-pay')$('evf').dataset.pay=ev.target.value});
+document.addEventListener('change',ev=>{if(ev.target.id==='hs-t'&&hd){hd.t=ev.target.value;return}if(/^hs-[ab]$/.test(ev.target.id)&&hd){openHist();return}if(ev.target.id==='histp'){histP=+ev.target.value;render();return}if(ev.target.id==='tsize'){if(member())return;setSize(+ev.target.value);save();render();return}if(ev.target.id==='ef-grupo'){const g=myGroups.find(g=>g.gid===ev.target.value);if(g)$('ef-conv').innerHTML=convTxt(g.nome,g.pessoas)}if(ev.target.id==='ef-rep')$('evf').dataset.rep=ev.target.value;if(ev.target.id==='ef-pay')$('evf').dataset.pay=ev.target.value});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 setInterval(()=>{const c=$('clk');if(c&&S.clk.run){c.textContent=fmt(clockLeft());if(clockLeft()<=0){S.clk.left=0;S.clk.run=false;save();render()}}},250);
 

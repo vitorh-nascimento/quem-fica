@@ -537,3 +537,33 @@ test('cara ou coroa: a moeda escolhe um dos times', async ({ page }) => {
   await sheet(page).getByRole('button', { name: 'Jogar a moeda' }).click();
   await expect(sheet(page).getByRole('status')).toHaveText(/Deu (cara! Laranja|coroa! Azul) escolhe\./);
 });
+
+test('Histórico: partida repetida é avisada, horário editável e dá pra apagar', async ({ page }) => {
+  await exemplo(page);
+  // duplica uma partida no armazenamento, como aconteceu no jogo de sábado (antes de o app abrir)
+  await page.addInitScript(() => {
+    if (sessionStorage.dup) return; sessionStorage.dup = '1';
+    const s = JSON.parse(localStorage.getItem('quemfica.v1'));
+    const h = { m: 7, sp: 'volei', a: [1, 2, 3], b: [4, 5, 6], sa: 25, sb: 19, w: 'a', d: '2026-12-10', t: '21:30' };
+    s.h = [h, { ...h, a: [...h.a], b: [...h.b] }];
+    localStorage.setItem('quemfica.v1', JSON.stringify(s));
+  });
+  await page.reload();
+  await act(page, 'tab:galera').click();
+  await act(page, 'grpseg:partidas').click();
+  const itens = page.locator('.partidas li');
+  await expect(itens).toHaveCount(2);
+  await expect(itens.first()).toContainText('21:30');
+  await expect(itens.first()).toContainText('Parece repetida');
+
+  await itens.first().getByRole('button', { name: 'Editar ou apagar' }).click();
+  await sheet(page).locator('#hs-t').fill('22:15');
+  await sheet(page).getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.locator('.partidas li').filter({ hasText: '22:15' })).toHaveCount(1);
+  await expect(page.locator('.partidas .dup')).toHaveCount(2); // horário não entra na comparação
+  await page.locator('.partidas li').first().getByRole('button', { name: 'Editar ou apagar' }).click();
+  await sheet(page).getByRole('button', { name: 'Apagar esta partida' }).click();
+  await sheet(page).getByRole('button', { name: 'Apagar' }).click();
+  await expect(page.locator('.partidas li')).toHaveCount(1);
+  await expect(page.locator('.partidas .dup')).toHaveCount(0);
+});

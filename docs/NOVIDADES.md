@@ -1,5 +1,13 @@
 # Novidades do Quem Fica
 
+## Versão 0.9 · 21 de dezembro de 2026
+
+- **Corrigir partida finalizada:** em **Grupo › Partidas**, o organizador pode editar placar, vencedor e horário, ou apagar a partida.
+- **Horário:** cada partida mostra a hora em que terminou.
+- **Sem duplicata:** a mesma partida não entra duas vezes, e partidas repetidas ganham um aviso.
+
+---
+
 ## Versão 0.8 · 19 de dezembro de 2026
 
 - **Trocar de lado:** no **Placar**, põe o Laranja na direita ou na esquerda. Vale só no seu celular.

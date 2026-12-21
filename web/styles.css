@@ -325,3 +325,8 @@ body.inv .board .side.a,body.inv .court .a,body.inv .teams .card.a{order:1}
 .lados{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 body.noscore [data-act="moeda"]{display:none}
 #sheet .moedares{text-align:center;font:700 24px/1.3 'Barlow Condensed',sans-serif;color:inherit}
+
+/* horário e partida repetida no histórico */
+.hora{font-size:13px;font-weight:600;color:var(--mute);margin-right:2px}
+.partidas .dup{margin:0 0 4px;font-size:13px;font-weight:600;color:#b45309}
+.partidas .btn.sm{margin-top:8px}
