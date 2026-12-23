@@ -567,3 +567,51 @@ test('Histórico: partida repetida é avisada, horário editável e dá pra apag
   await expect(page.locator('.partidas li')).toHaveCount(1);
   await expect(page.locator('.partidas .dup')).toHaveCount(0);
 });
+
+async function oito(page) {
+  await exemplo(page);
+  await chamada(page);
+  await page.locator('summary', { hasText: 'Chegou mais alguém?' }).click();
+  for (const n of ['Zeca', 'Maria']) {
+    await page.getByRole('button', { name: '+ Pessoa nova' }).click();
+    await page.locator('#pf-n').fill(n);
+    await sheet(page).getByRole('button', { name: 'Adicionar' }).click();
+  }
+  await act(page, 'step:times').click();
+  await page.getByRole('button', { name: 'Sortear times' }).click();
+  await sheet(page).getByRole('button', { name: 'Todos os 8 presentes' }).click();
+  await sheet(page).getByRole('button', { name: 'Bora jogar' }).click();
+}
+async function terminar(page, lado) {
+  await page.getByRole('button', { name: 'Terminar partida' }).click();
+  await act(page, `fw:${lado}`).click();
+  await sheet(page).getByRole('button', { name: 'Salvar' }).click();
+}
+
+test('sortear quem sai e os times: cada um fica de fora uma vez antes de repetir', async ({ page }) => {
+  await oito(page);
+  const fora = [];
+  for (let i = 0; i < 4; i++) { // 8 pessoas, 6 vagas
+    fora.push(...(await state(page)).Q);
+    await terminar(page, 'a');
+    await sheet(page).getByRole('button', { name: 'Sortear quem sai e os times' }).click();
+    await expect(sheet(page)).toContainText('De fora agora');
+    await sheet(page).getByRole('button', { name: 'Bora jogar' }).click();
+  }
+  expect(new Set(fora).size).toBe(8);
+});
+
+test('confirmar rodízio: do time que perdeu, sai quem menos ficou de fora', async ({ page }) => {
+  await oito(page);
+  for (let i = 0; i < 6; i++) {
+    const antes = await state(page), lado = i % 2 ? 'b' : 'a', perdeu = i % 2 ? 'A' : 'B';
+    await terminar(page, lado);
+    await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
+    const depois = await state(page);
+    if (antes.st[lado] + 1 >= antes.max) continue; // os dois times saem: outra regra
+    const folgas = id => antes.h.filter(h => h.q.includes(id)).length;
+    const sairam = antes[perdeu].filter(id => depois.Q.includes(id)), ficaram = antes[perdeu].filter(id => !depois.Q.includes(id));
+    expect(Math.max(...sairam.map(folgas))).toBeLessThanOrEqual(Math.min(...ficaram.map(folgas)));
+    expect(antes.Q.filter(id => depois.Q.includes(id))).toEqual([]); // quem esperava entrou
+  }
+});

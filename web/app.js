@@ -86,7 +86,7 @@ const visitor=()=>ready()&&QF().isVisitor();
 const isV=p=>!!p.v;
 /* quem pode mexer no placar: sem nuvem, todo mundo; com nuvem, quem pegou a marcação (ou, se ninguém pegou, quem organiza) */
 const canScore=()=>{if(!ready())return true;const C=QF(),m=C.group.marcador;return m?m===C.user.uid:C.isAdmin()};
-const SCORE='add minus who pl st undo moeda fin finq finok finso finmix fw fok su sst clk clkr hed hw hst hok hapaga hapagaok'.split(' ');
+const SCORE='add minus who pl st undo moeda fin finq finok finso finmix remix fw fok su sst clk clkr hed hw hst hok hapaga hapagaok'.split(' ');
 function save(){
   if(!inGroup){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
   const ui={};LOCAL_KEYS.forEach(k=>ui[k]=S[k]);try{localStorage.setItem('quemfica.ui',JSON.stringify(ui))}catch(e){}
@@ -259,23 +259,32 @@ function mixTeams(ids,antes){
   return r;
 }
 
+/* rodízio justo: ordena por quantas partidas de hoje cada um ficou de fora (mais folgas primeiro, pra jogar); empate é sorte.
+   No "sortear quem sai e os times" isso garante uma folga pra cada antes de repetir. No rodízio normal é só prioridade:
+   quem ganha continua em quadra. */
+function porFolga(ids,agora=[]){
+  const n={},soma=id=>n[id]=(n[id]||0)+1,t=today();
+  S.h.forEach(h=>{if(h.d===t)(h.q||[]).forEach(soma)});agora.forEach(soma);
+  return shuffle(ids).sort((x,y)=>(n[y]||0)-(n[x]||0));
+}
+
 let plan=null;
 function makePlan(w){
   const l=w==='a'?'b':'a',N=S.per,T={a:[...S.A],b:[...S.B]},st={...S.st};st[w]++;st[l]=0;
   let wait=[...S.Q];const losers=T[l],winners=T[w];
-  const pick=n=>{const got=S.rule==='sorteio'?shuffle(wait).slice(0,n):wait.slice(0,n);wait=wait.filter(x=>!got.includes(x));return got};
+  const pick=n=>{const got=S.rule==='sorteio'?porFolga(wait,S.Q).slice(0,n):wait.slice(0,n);wait=wait.filter(x=>!got.includes(x));return got};
   const p={w,l,sa:sc('a'),sb:sc('b'),streak:st[w],both:false,out:[],inn:[],back:[]};
   if(!wait.length){ // ninguém esperando: não há rodízio
     Object.assign(p,{noq:true,A:T.a,B:T.b,Q:[],st,msg:`${SIDE[w]} venceu. Mesmos times na próxima.`});
   }else if(S.max>0&&st[w]>=S.max){
-    let nw=pick(2*N);const extra=shuffle(losers).concat(shuffle(winners)),back=[];
+    let nw=pick(2*N);const extra=porFolga(losers.concat(winners),S.Q),back=[];
     while(nw.length<2*N&&extra.length){const x=extra.shift();back.push(x);nw.push(x)}
     const [x,y]=S.rule==='sorteio'?balance(nw,N):[nw.slice(0,N),nw.slice(N)];
     Object.assign(p,{both:true,A:x,B:y,Q:wait.concat(losers.filter(x=>!back.includes(x)),winners.filter(x=>!back.includes(x))),st:{a:0,b:0}});
     p.msg=`${SIDE[w]} chegou a ${S.max} vitórias seguidas e saiu junto. Times novos ${S.rule==='sorteio'?'sorteados':'pela fila'}.`;
   }else{
     let nw=pick(N),back=[];
-    if(nw.length<N){back=shuffle(losers).slice(0,N-nw.length);nw=nw.concat(back)}
+    if(nw.length<N){back=porFolga(losers,S.Q).slice(0,N-nw.length);nw=nw.concat(back)}
     const out=losers.filter(x=>!back.includes(x)),inn=nw.filter(x=>!back.includes(x));
     T[l]=nw;Object.assign(p,{A:T.a,B:T.b,Q:wait.concat(S.rule==='sorteio'?shuffle(out):out),st,out,inn,back});
     p.msg=`${SIDE[w]} fica (${st[w]}ª seguida). Entram: ${inn.map(nm).join(', ')||'ninguém'}.`+(back.length?` Continuam do ${SIDE[l]} (sorteio): ${back.map(nm).join(', ')}.`:'');
@@ -284,7 +293,7 @@ function makePlan(w){
 }
 /* mesma partida (mesmo número, dia, times e placar) nunca entra duas vezes: toque duplo ou 2 celulares finalizando juntos */
 const mesma=(x,y)=>x.d===y.d&&x.m===y.m&&x.sp===y.sp&&x.w===y.w&&(x.sa||0)===(y.sa||0)&&(x.sb||0)===(y.sb||0)&&[...x.a].sort().join()===[...y.a].sort().join()&&[...x.b].sort().join()===[...y.b].sort().join();
-const saveMatch=p=>{const h={m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,d:today(),t:hm(),...(p.u?{u:p.u}:{}),...doJogo()};if(!S.h.some(x=>mesma(x,h)))S.h.unshift(h)};
+const saveMatch=p=>{const h={m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,q:[...S.Q],d:today(),t:hm(),...(p.u?{u:p.u}:{}),...doJogo()};if(!S.h.some(x=>mesma(x,h)))S.h.unshift(h)};
 function applyPlan(p){
   saveMatch(p);
   S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;newMatch();
@@ -615,7 +624,7 @@ function vStats(jg){
 function vRegras(){
   const N=S.per,s=sp(),t=S.tgt[S.sp],mins=(S.dur[S.sp]||0),house=S.house[S.sp]||[];
   const sugg=(HOUSE[S.sp]||[]).filter(x=>!house.includes(x));
-  const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Quem perde sai, e o próximo time é sorteado entre quem está esperando.`;
+  const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Quem perde sai, e o próximo time é sorteado entre quem está esperando, começando por quem mais ficou de fora.`;
   return `<h2 style="margin-top:0">Partida</h2>
   <div class="card set">
     <div><span>Placar pra vencer<small class="sub">em ${s.unit}; zero é placar livre</small></span><span class="step"><button data-act="tgt:-1" aria-label="Menos">−</button><output>${t||'livre'}</output><button data-act="tgt:1" aria-label="Mais">+</button></span></div>
@@ -625,7 +634,7 @@ function vRegras(){
   <h2>Rodízio</h2>
   <div class="card set">
     <div><span>Quem entra</span><span class="seg"><button class="${S.rule==='fila'?'on':''}" data-act="rule:fila">Fila</button><button class="${S.rule==='sorteio'?'on':''}" data-act="rule:sorteio">Sorteio</button></span></div>
-    <p class="explain">${expl} Se a fila tiver menos de ${N}, o app sorteia quem do perdedor continua pra completar.</p>
+    <p class="explain">${expl} Se a fila tiver menos de ${N}, o app escolhe quem do perdedor continua pra completar, começando por quem já ficou de fora.</p>
     <div><span>Jogadores por time</span><span class="step"><button data-act="per:-1" aria-label="Menos">−</button><output>${N}</output><button data-act="per:1" aria-label="Mais">+</button></span></div>
     <div><span>Vitórias seguidas<small class="sub">depois disso os dois times saem</small></span><span class="step"><button data-act="max:-1" aria-label="Menos">−</button><output>${S.max||'∞'}</output><button data-act="max:1" aria-label="Mais">+</button></span></div>
   </div>
@@ -796,10 +805,10 @@ function openMoeda(w){
 }
 function openDrawn(modo){
   const fica=`${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila`;
-  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
+  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${modo==='mix'?`De fora agora: ${names(S.Q)}.`:S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
   <div class="teams" style="margin-bottom:12px">${teamCard('a')}${teamCard('b')}</div>
   <button class="btn" style="width:100%;margin-bottom:8px" data-act="moeda">Cara ou coroa: quem escolhe a bola</button>
-  <div class="grid2"><button class="btn" data-act="draw${modo?':'+modo:''}">Sortear de novo</button><button class="btn dark" data-act="step:placar">Bora jogar</button></div>`);
+  <div class="grid2"><button class="btn" data-act="${modo==='mix'?'remix':'draw'+(modo?':'+modo:'')}">${modo==='mix'?'Misturar de novo':'Sortear de novo'}</button><button class="btn dark" data-act="step:placar">Bora jogar</button></div>`);
 }
 function openFinish(p){
   const res=placar(Math.max(p.sa,p.sb),Math.min(p.sa,p.sb),p.u),titulo=`${SIDE[p.w]} venceu ${res}`;
@@ -814,6 +823,7 @@ function openFinish(p){
     ${p.back.length?`<div class="rr"><b>Continuam</b><span>${names(p.back)} <small>(sorteio do ${SIDE[p.l]})</small></span></div>`:''}`;
   openSheet('Fim de partida',`<h3>${titulo}</h3><p>Confira o rodízio antes da próxima partida.</p><div class="rot2">${rows}<div class="rr"><b>Fila</b><span>${names(p.Q)}</span></div></div>
   <div class="grid2"><button class="btn" data-act="close">Voltar ao jogo</button><button class="btn dark" data-act="finok">Confirmar rodízio</button></div>
+  ${p.both?'':`<button class="btn" style="width:100%;margin-top:8px" data-act="finok:mix">Sortear quem sai e os times</button><p class="explain" style="margin-top:6px">Sorteia entre todos, até quem ganhou. Ninguém fica de fora 2 vezes antes dos outros.</p>`}
   <button class="btn" style="width:100%;margin-top:8px" data-act="finso">Só finalizar, sem rodízio</button>`);
 }
 
@@ -1130,7 +1140,12 @@ document.addEventListener('click',ev=>{
     case'evnew':openEvForm();return;
     case'newp':openPlayer(0,x==='1');return;
     case'editp':openPlayer(+x);return;
-    case'finok':closeSheet();if(plan){applyPlan(plan);plan=null}break;
+    case'finok':closeSheet();if(plan){const mix=x==='mix';
+      if(mix){ // todo mundo em quadra pode sair; quem estava esperando entra primeiro
+        const ordem=[...(S.rule==='fila'?S.Q:porFolga(S.Q,S.Q)),...porFolga([...S.A,...S.B],S.Q)];
+        [plan.A,plan.B]=mixTeams(ordem.slice(0,2*N),S.A);plan.Q=ordem.slice(2*N);plan.st={a:0,b:0};plan.msg='Times sorteados de novo.'}
+      applyPlan(plan);plan=null;if(mix){save();render();openDrawn('mix');return}}break;
+    case'remix':[S.A,S.B]=mixTeams([...S.A,...S.B],S.A);save();render();openDrawn('mix');return;
     case'finso':closeSheet();if(plan){saveMatch(plan);plan=null;S.st={a:0,b:0};newMatch();S.toast='Partida salva. Os times continuam como estão.'}break;
     case'evcopy':{const e=evById(x);try{navigator.clipboard.writeText(inviteTxt(e)).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
     case'evdelok':closeSheet();if(!member())presKeys(x).forEach(k=>{for(const pid in S.pres[k]){const p=S.players.find(p=>p.id===+pid);if(p&&temFalta(k,pid))p.furos=(p.furos||0)+1}});S.evs=S.evs.filter(e=>e.id!==x);if(S.live===x)S.live=null;evSync(x,null,presKeys(x));S.evOpen=null;break;
@@ -1209,7 +1224,7 @@ document.addEventListener('click',ev=>{
     case'clkr':S.clk={left:durS(),run:false,at:0};break;
     case'pres':togglePres(+x);return;
     case'draw':{if(S.present.length<2){closeSheet();S.toast='Marque quem está no jogo antes de sortear.';break}if(!x&&S.present.length>2*N){openDrawChoice();return}
-      const todos=x==='todos',all=x==='all',ids=all?[...S.present]:(todos?shuffle(S.present):S.present).slice(0,2*N),[p,q]=balance(ids,all?Math.ceil(ids.length/2):N);
+      const todos=x==='todos',all=x==='all',ids=all?[...S.present]:(todos?porFolga(S.present):S.present).slice(0,2*N),[p,q]=balance(ids,all?Math.ceil(ids.length/2):N);
       S.A=p;S.B=q;S.Q=S.present.filter(v=>!ids.includes(v));S.st={a:0,b:0};newMatch();S.toast='';closeSheet();save();render();openDrawn(x);return}
     case'fill':['A','B'].forEach(k=>{while(S[k].length<N&&S.Q.length)S[k].push(S.Q.shift())});break;
     case'rule':S.rule=x;break;

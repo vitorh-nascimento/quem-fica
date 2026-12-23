@@ -1,5 +1,12 @@
 # Novidades do Quem Fica
 
+## Versão 0.10 · 23 de dezembro de 2026
+
+- **Sortear quem sai e os times:** no fim da partida, o app sorteia entre todos, até quem ganhou. Ninguém fica de fora 2 vezes antes dos outros.
+- **Rodízio mais justo:** no **Confirmar rodízio**, quem ganhou continua em quadra. Entre os outros, quem já ficou de fora hoje tem prioridade para jogar.
+
+---
+
 ## Versão 0.9 · 21 de dezembro de 2026
 
 - **Corrigir partida finalizada:** em **Grupo › Partidas**, o organizador pode editar placar, vencedor e horário, ou apagar a partida.
