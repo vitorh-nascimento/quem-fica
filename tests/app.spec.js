@@ -601,7 +601,13 @@ test('sortear quem sai e os times: cada um fica de fora uma vez antes de repetir
   expect(new Set(fora).size).toBe(8);
 });
 
-test('confirmar rodízio: do time que perdeu, sai quem menos ficou de fora', async ({ page }) => {
+/* jogos seguidos de cada um, contando a partida que está em quadra */
+const seguidos = (s, id) => {
+  const js = [{ a: s.A, b: s.B }, ...s.h], i = js.findIndex(h => !h.a.includes(id) && !h.b.includes(id));
+  return i < 0 ? js.length : i;
+};
+
+test('confirmar rodízio: do time que perdeu, sai quem jogou mais vezes seguidas', async ({ page }) => {
   await oito(page);
   for (let i = 0; i < 6; i++) {
     const antes = await state(page), lado = i % 2 ? 'b' : 'a', perdeu = i % 2 ? 'A' : 'B';
@@ -609,9 +615,80 @@ test('confirmar rodízio: do time que perdeu, sai quem menos ficou de fora', asy
     await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
     const depois = await state(page);
     if (antes.st[lado] + 1 >= antes.max) continue; // os dois times saem: outra regra
-    const folgas = id => antes.h.filter(h => h.q.includes(id)).length;
     const sairam = antes[perdeu].filter(id => depois.Q.includes(id)), ficaram = antes[perdeu].filter(id => !depois.Q.includes(id));
-    expect(Math.max(...sairam.map(folgas))).toBeLessThanOrEqual(Math.min(...ficaram.map(folgas)));
+    expect(Math.min(...sairam.map(id => seguidos(antes, id)))).toBeGreaterThanOrEqual(Math.max(...ficaram.map(id => seguidos(antes, id))));
     expect(antes.Q.filter(id => depois.Q.includes(id))).toEqual([]); // quem esperava entrou
+  }
+});
+
+/* põe o app no placar com esta situação; h vem da partida mais nova pra mais velha */
+async function situacao(page, { A, B, Q = [], h = [], per }) {
+  await page.evaluate(({ A, B, Q, h, per }) => {
+    const s = JSON.parse(localStorage.getItem('quemfica.v1'));
+    Object.assign(s, { A, B, Q, per, present: [...A, ...B, ...Q], st: { a: 0, b: 0 }, m: h.length + 1, ev: [], pairs: [], mix: false });
+    s.players.forEach(p => { p.fx = false; p.esp = {}; });
+    s.h = h.map((x, i) => ({ m: h.length - i, sp: s.sp, sa: 0, sb: 0, w: 'a', q: [], d: '2026-12-10', ...x }));
+    localStorage.setItem('quemfica.v1', JSON.stringify(s));
+    Storage.prototype.setItem = () => {}; // o app salva ao sair e apagaria a situação montada
+  }, { A, B, Q, h, per });
+  await page.reload();
+  await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+  await act(page, 'step:placar').click();
+}
+const pares = t => t.flatMap(x => t.filter(y => x < y).map(y => `${x}-${y}`));
+
+test('quem chegou atrasado não sai antes de quem jogou mais vezes seguidas', async ({ page }) => {
+  await oito(page);
+  const [a, b, c, d, e, f, g, tarde] = (await state(page)).players.map(p => p.id);
+  for (let i = 0; i < 6; i++) { // repete: no empate é sorte
+    // d, e: 3 seguidos e já descansaram 1 vez; "tarde" chegou agora e fez só este jogo
+    await situacao(page, { per: 3, A: [a, b, c], B: [d, e, tarde], Q: [f],
+      h: [{ a: [a, b, c], b: [d, e, g], q: [f] }, { a: [a, b, c], b: [d, e, g], q: [f] }, { a: [a, b, c], b: [f, g], q: [d, e] }] });
+    await terminar(page, 'a');
+    await expect(sheet(page)).toContainText('(3 jogos seguidos)');
+    if (!i) await page.screenshot({ path: 'test-results/rodizio.png', animations: 'disabled' });
+    await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
+    const s = await state(page);
+    expect(s.Q).toHaveLength(1);
+    expect([d, e]).toContain(s.Q[0]);
+    expect(s.B).toContain(tarde);
+  }
+});
+
+test('na fila, quem espera há mais tempo entra antes de quem acabou de chegar', async ({ page }) => {
+  await oito(page);
+  const [a, b, c, d, velho, novo] = (await state(page)).players.map(p => p.id);
+  for (let i = 0; i < 5; i++) {
+    await situacao(page, { per: 1, A: [a], B: [b], Q: [novo, velho], h: [{ a: [a], b: [c], q: [velho] }, { a: [velho], b: [d], q: [] }] });
+    await terminar(page, 'a');
+    await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
+    expect((await state(page)).B).toEqual([velho]);
+  }
+});
+
+test('misturar times evita juntar quem já jogou junto hoje', async ({ page }) => {
+  await oito(page);
+  const [a, b, c, d] = (await state(page)).players.map(p => p.id);
+  for (let i = 0; i < 5; i++) { // 2x2 só tem 3 divisões: duas já foram, sobra uma
+    await situacao(page, { per: 2, A: [a, b], B: [c, d], h: [{ a: [a, c], b: [b, d] }] });
+    await terminar(page, 'a');
+    await sheet(page).getByRole('button', { name: 'Misturar times' }).click();
+    const s = await state(page);
+    expect([...pares(s.A), ...pares(s.B)].sort()).toEqual([...pares([a, d]), ...pares([b, c])].sort());
+  }
+});
+
+test('misturar de novo sempre muda os times', async ({ page }) => {
+  await oito(page);
+  const [a, b, c, d, e] = (await state(page)).players.map(p => p.id);
+  await situacao(page, { per: 2, A: [a, b], B: [c, d], Q: [e], h: [{ a: [a, c], b: [b, d], q: [e] }] });
+  await terminar(page, 'a');
+  await sheet(page).getByRole('button', { name: 'Sortear quem sai e os times' }).click();
+  await page.screenshot({ path: 'test-results/sorteio.png', animations: 'disabled' });
+  const chave = s => [[...s.A].sort().join(), [...s.B].sort().join()].sort().join('|');
+  for (let i = 0; i < 5; i++) {
+    const antes = chave(await state(page));
+    await sheet(page).getByRole('button', { name: 'Misturar de novo' }).click();
+    expect(chave(await state(page))).not.toBe(antes);
   }
 });

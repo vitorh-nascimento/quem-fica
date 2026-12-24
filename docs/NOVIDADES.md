@@ -1,5 +1,13 @@
 # Novidades do Quem Fica
 
+## Versão 0.11 · 24 de dezembro de 2026
+
+- **Quem chega atrasado não sai antes da hora:** agora sai quem está há mais jogos seguidos sem descansar. Empatou, sai quem jogou mais no dia. Empatou de novo, é sorte.
+- **O app mostra o motivo:** no fim da partida aparece, por exemplo, "Zeca (3 jogos seguidos)".
+- **Times mais misturados:** o sorteio evita juntar quem já jogou no mesmo time hoje, principalmente na última partida. Fixos, times mistos e duplas continuam valendo.
+
+---
+
 ## Versão 0.10 · 23 de dezembro de 2026
 
 - **Sortear quem sai e os times:** no fim da partida, o app sorteia entre todos, até quem ganhou. Ninguém fica de fora 2 vezes antes dos outros.

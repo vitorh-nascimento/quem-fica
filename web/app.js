@@ -228,7 +228,7 @@ function winner(){
   return null;
 }
 function drawScore(a,b){
-  /* sorteio é aleatório: só pesa o que a galera configurou (fixos, times mistos, duplas) */
+  /* o que a galera configurou (fixos, times mistos, duplas) */
   const cnt=(t,f)=>t.filter(id=>f(P(id))).length;
   let sc=0;
   sc+=Math.max(0,Math.abs(cnt(a,p=>ft(p).fx)-cnt(b,p=>ft(p).fx))-1)*3;
@@ -236,9 +236,20 @@ function drawScore(a,b){
   (S.pairs||[]).forEach(r=>{const ina=t=>t.includes(r.a)&&t.includes(r.b);const both=[...a,...b];if(!both.includes(r.a)||!both.includes(r.b))return;const tog=ina(a)||ina(b);if(r.t==='j'&&!tog)sc+=.6;if(r.t==='s'&&tog)sc+=3});
   return sc;
 }
-function balance(ids,n){
-  const k=Math.min(n,Math.ceil(ids.length/2));let best=null,bs=1e9;
-  for(let i=0;i<700;i++){const sh=shuffle(ids),a=sh.slice(0,k),b=sh.slice(k,k+n),v=drawScore(a,b)+Math.random()*.05;if(v<bs){bs=v;best=[a,b]}}
+/* partidas de hoje, da mais nova pra mais velha. `atual`: conta também a que está em quadra e ainda não foi salva */
+const jogosHoje=atual=>[...(atual?[{a:S.A,b:S.B,q:S.Q}]:[]),...S.h.filter(h=>h.d===today())];
+/* sorteio: entre 700 divisões ao acaso, vale nesta ordem: regras da galera, não sair igual a `antes`,
+   repetir menos parceiros de hoje (os da última partida pesam mais). Empate é sorte. */
+function balance(ids,n,antes=[],atual=false){
+  const k=Math.min(n,Math.ceil(ids.length/2)),key=t=>[...t].sort().join(),ja=key(antes),junto={};
+  jogosHoje(atual).forEach((h,i)=>[h.a,h.b].forEach(t=>t.forEach(x=>t.forEach(y=>{if(x<y)junto[x+'-'+y]=(junto[x+'-'+y]||0)+(i?1:3)}))));
+  const repete=t=>{let v=0;t.forEach(x=>t.forEach(y=>{if(x<y)v+=junto[x+'-'+y]||0}));return v};
+  let best=null,bs=null;
+  for(let i=0;i<700;i++){
+    const sh=shuffle(ids),a=sh.slice(0,k),b=sh.slice(k,k+n);
+    const v=[drawScore(a,b),key(a)===ja||key(b)===ja?1:0,repete(a)+repete(b)],d=bs?v.findIndex((x,j)=>x!==bs[j]):0;
+    if(!bs||d>=0&&v[d]<bs[d]){bs=v;best=[a,b]}
+  }
   return best||[[],[]];
 }
 function drawNotes(){
@@ -253,41 +264,47 @@ function newMatch(){S.m++;S.clk={left:durS(),run:false,at:0}}
 /* placar de uma partida; vazio quando só foi marcado o vencedor */
 const placar=(sa,sb,u)=>sa||sb?`${sa} × ${sb}${u==='set'?(Math.max(sa,sb)>1?' sets':' set'):''}`:'';
 /* sorteia de novo quem está em quadra, tentando não repetir os mesmos times */
-function mixTeams(ids,antes){
-  const n=Math.ceil(ids.length/2),key=t=>[...t].sort().join();let r=balance(ids,n);
-  for(let i=0;i<20&&(key(r[0])===key(antes)||key(r[1])===key(antes));i++)r=balance(ids,n);
-  return r;
-}
+const mixTeams=(ids,antes,atual)=>balance(ids,Math.ceil(ids.length/2),antes,atual);
 
-/* rodízio justo: ordena por quantas partidas de hoje cada um ficou de fora (mais folgas primeiro, pra jogar); empate é sorte.
-   No "sortear quem sai e os times" isso garante uma folga pra cada antes de repetir. No rodízio normal é só prioridade:
-   quem ganha continua em quadra. */
-function porFolga(ids,agora=[]){
-  const n={},soma=id=>n[id]=(n[id]||0)+1,t=today();
-  S.h.forEach(h=>{if(h.d===t)(h.q||[]).forEach(soma)});agora.forEach(soma);
-  return shuffle(ids).sort((x,y)=>(n[y]||0)-(n[x]||0));
+/* ritmo de cada um hoje: seg = jogos seguidos sem descansar (negativo: partidas seguidas esperando; 0: acabou de chegar), tot = jogos no dia */
+function ritmo(id,jogos){
+  const fez=h=>h.a.includes(id)||h.b.includes(id)?1:(h.q||[]).includes(id)?-1:0;
+  const f=jogos.length?fez(jogos[0]):0;let seg=0;
+  if(f)while(seg<jogos.length&&fez(jogos[seg])===f)seg++;
+  return{seg:seg*f,tot:jogos.filter(h=>fez(h)===1).length};
+}
+/* rodízio justo: quem deve jogar vem primeiro. Primeiro quem espera há mais tempo, por último quem está há mais jogos
+   seguidos em quadra. Empatou, joga quem jogou menos hoje; empatou de novo, é sorte. */
+function porDescanso(ids,atual=false){
+  const js=jogosHoje(atual),r={};ids.forEach(id=>r[id]=ritmo(id,js));
+  return shuffle(ids).sort((x,y)=>r[x].seg-r[y].seg||r[x].tot-r[y].tot);
+}
+/* nomes com o motivo de sair: "Zeca (3 jogos seguidos)" */
+function nomesRitmo(ids,atual){
+  const js=jogosHoje(atual);
+  return ids.map(id=>{const n=ritmo(id,js).seg;return nm(id)+(n>1?` <small>(${n} jogos seguidos)</small>`:'')}).join(', ')||'ninguém';
 }
 
 let plan=null;
 function makePlan(w){
   const l=w==='a'?'b':'a',N=S.per,T={a:[...S.A],b:[...S.B]},st={...S.st};st[w]++;st[l]=0;
   let wait=[...S.Q];const losers=T[l],winners=T[w];
-  const pick=n=>{const got=S.rule==='sorteio'?porFolga(wait,S.Q).slice(0,n):wait.slice(0,n);wait=wait.filter(x=>!got.includes(x));return got};
+  const pick=n=>{const got=S.rule==='sorteio'?porDescanso(wait,true).slice(0,n):wait.slice(0,n);wait=wait.filter(x=>!got.includes(x));return got};
   const p={w,l,sa:sc('a'),sb:sc('b'),streak:st[w],both:false,out:[],inn:[],back:[]};
   if(!wait.length){ // ninguém esperando: não há rodízio
     Object.assign(p,{noq:true,A:T.a,B:T.b,Q:[],st,msg:`${SIDE[w]} venceu. Mesmos times na próxima.`});
   }else if(S.max>0&&st[w]>=S.max){
-    let nw=pick(2*N);const extra=porFolga(losers.concat(winners),S.Q),back=[];
+    let nw=pick(2*N);const extra=porDescanso(losers.concat(winners),true),back=[];
     while(nw.length<2*N&&extra.length){const x=extra.shift();back.push(x);nw.push(x)}
-    const [x,y]=S.rule==='sorteio'?balance(nw,N):[nw.slice(0,N),nw.slice(N)];
+    const [x,y]=S.rule==='sorteio'?balance(nw,N,S.A,true):[nw.slice(0,N),nw.slice(N)];
     Object.assign(p,{both:true,A:x,B:y,Q:wait.concat(losers.filter(x=>!back.includes(x)),winners.filter(x=>!back.includes(x))),st:{a:0,b:0}});
     p.msg=`${SIDE[w]} chegou a ${S.max} vitórias seguidas e saiu junto. Times novos ${S.rule==='sorteio'?'sorteados':'pela fila'}.`;
   }else{
     let nw=pick(N),back=[];
-    if(nw.length<N){back=porFolga(losers,S.Q).slice(0,N-nw.length);nw=nw.concat(back)}
+    if(nw.length<N){back=porDescanso(losers,true).slice(0,N-nw.length);nw=nw.concat(back)}
     const out=losers.filter(x=>!back.includes(x)),inn=nw.filter(x=>!back.includes(x));
     T[l]=nw;Object.assign(p,{A:T.a,B:T.b,Q:wait.concat(S.rule==='sorteio'?shuffle(out):out),st,out,inn,back});
-    p.msg=`${SIDE[w]} fica (${st[w]}ª seguida). Entram: ${inn.map(nm).join(', ')||'ninguém'}.`+(back.length?` Continuam do ${SIDE[l]} (sorteio): ${back.map(nm).join(', ')}.`:'');
+    p.msg=`${SIDE[w]} fica (${st[w]}ª seguida). Entram: ${inn.map(nm).join(', ')||'ninguém'}.`+(back.length?` Continuam do ${SIDE[l]}: ${back.map(nm).join(', ')}.`:'');
   }
   return p;
 }
@@ -624,7 +641,7 @@ function vStats(jg){
 function vRegras(){
   const N=S.per,s=sp(),t=S.tgt[S.sp],mins=(S.dur[S.sp]||0),house=S.house[S.sp]||[];
   const sugg=(HOUSE[S.sp]||[]).filter(x=>!house.includes(x));
-  const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Quem perde sai, e o próximo time é sorteado entre quem está esperando, começando por quem mais ficou de fora.`;
+  const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Quem perde sai, e o próximo time é sorteado entre quem está esperando, começando por quem espera há mais tempo.`;
   return `<h2 style="margin-top:0">Partida</h2>
   <div class="card set">
     <div><span>Placar pra vencer<small class="sub">em ${s.unit}; zero é placar livre</small></span><span class="step"><button data-act="tgt:-1" aria-label="Menos">−</button><output>${t||'livre'}</output><button data-act="tgt:1" aria-label="Mais">+</button></span></div>
@@ -634,14 +651,14 @@ function vRegras(){
   <h2>Rodízio</h2>
   <div class="card set">
     <div><span>Quem entra</span><span class="seg"><button class="${S.rule==='fila'?'on':''}" data-act="rule:fila">Fila</button><button class="${S.rule==='sorteio'?'on':''}" data-act="rule:sorteio">Sorteio</button></span></div>
-    <p class="explain">${expl} Se a fila tiver menos de ${N}, o app escolhe quem do perdedor continua pra completar, começando por quem já ficou de fora.</p>
+    <p class="explain">${expl} Se a fila tiver menos de ${N}, alguns do time que perdeu continuam pra completar. Sai primeiro quem está há mais jogos seguidos sem descansar.</p>
     <div><span>Jogadores por time</span><span class="step"><button data-act="per:-1" aria-label="Menos">−</button><output>${N}</output><button data-act="per:1" aria-label="Mais">+</button></span></div>
     <div><span>Vitórias seguidas<small class="sub">depois disso os dois times saem</small></span><span class="step"><button data-act="max:-1" aria-label="Menos">−</button><output>${S.max||'∞'}</output><button data-act="max:1" aria-label="Mais">+</button></span></div>
   </div>
   <h2>Sorteio</h2>
   <div class="card set">
     <div><span>Times mistos<small class="sub">equilibra homens e mulheres</small></span><span class="seg"><button class="${S.mix?'':'on'}" data-act="mix:0">Não</button><button class="${S.mix?'on':''}" data-act="mix:1">Sim</button></span></div>
-    <p class="explain">Goleiro, levantador ou quem estiver marcado como fixo cai um em cada time. Fora isso, o sorteio é aleatório.</p>
+    <p class="explain">Goleiro, levantador ou quem estiver marcado como fixo cai um em cada time. Fora isso é sorte, evitando juntar quem já jogou no mesmo time hoje.</p>
     <div><span>Duplas<small class="sub">quem joga junto ou separado</small></span><button class="btn sm dark" data-act="pairnew">+ Regra</button></div>
     <ul class="list pairs">${(S.pairs||[]).map((r,i)=>`<li><span>${nm(r.a)} ${r.t==='j'?'+':'×'} ${nm(r.b)} <span class="tag q">${r.t==='j'?'juntos se der':'sempre separados'}</span></span><button class="btn sm" data-act="pairdel:${i}" aria-label="Remover regra">Remover</button></li>`).join('')||'<li class="empty">Nenhuma regra de dupla.</li>'}</ul>
   </div>
@@ -805,7 +822,7 @@ function openMoeda(w){
 }
 function openDrawn(modo){
   const fica=`${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila`;
-  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${modo==='mix'?`De fora agora: ${names(S.Q)}.`:S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
+  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${modo==='mix'?`De fora agora: ${nomesRitmo(S.Q)}.`:S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
   <div class="teams" style="margin-bottom:12px">${teamCard('a')}${teamCard('b')}</div>
   <button class="btn" style="width:100%;margin-bottom:8px" data-act="moeda">Cara ou coroa: quem escolhe a bola</button>
   <div class="grid2"><button class="btn" data-act="${modo==='mix'?'remix':'draw'+(modo?':'+modo:'')}">${modo==='mix'?'Misturar de novo':'Sortear de novo'}</button><button class="btn dark" data-act="step:placar">Bora jogar</button></div>`);
@@ -819,11 +836,11 @@ function openFinish(p){
   const rows=p.both?`<div class="rr"><b>Campeão</b><span><span class="tag ${p.w}">${SIDE[p.w]}</span> chegou a ${S.max} vitórias seguidas: os dois times saem.</span></div>
     <div class="rr"><b>Novo ${SIDE.a}</b><span>${names(p.A)}</span></div><div class="rr"><b>Novo ${SIDE.b}</b><span>${names(p.B)}</span></div>`
     :`<div class="rr"><b>Fica</b><span><span class="tag ${p.w}">${SIDE[p.w]}</span> ${p.streak}ª vitória seguida</span></div>
-    <div class="rr"><b>Saem</b><span>${names(p.out)}</span></div><div class="rr"><b>Entram</b><span>${names(p.inn)}</span></div>
-    ${p.back.length?`<div class="rr"><b>Continuam</b><span>${names(p.back)} <small>(sorteio do ${SIDE[p.l]})</small></span></div>`:''}`;
+    <div class="rr"><b>Saem</b><span>${p.back.length?nomesRitmo(p.out,true):names(p.out)}</span></div><div class="rr"><b>Entram</b><span>${names(p.inn)}</span></div>
+    ${p.back.length?`<div class="rr"><b>Continuam</b><span>${names(p.back)} <small>(do ${SIDE[p.l]})</small></span></div>`:''}`;
   openSheet('Fim de partida',`<h3>${titulo}</h3><p>Confira o rodízio antes da próxima partida.</p><div class="rot2">${rows}<div class="rr"><b>Fila</b><span>${names(p.Q)}</span></div></div>
   <div class="grid2"><button class="btn" data-act="close">Voltar ao jogo</button><button class="btn dark" data-act="finok">Confirmar rodízio</button></div>
-  ${p.both?'':`<button class="btn" style="width:100%;margin-top:8px" data-act="finok:mix">Sortear quem sai e os times</button><p class="explain" style="margin-top:6px">Sorteia entre todos, até quem ganhou. Ninguém fica de fora 2 vezes antes dos outros.</p>`}
+  ${p.both?'':`<button class="btn" style="width:100%;margin-top:8px" data-act="finok:mix">Sortear quem sai e os times</button><p class="explain" style="margin-top:6px">Vale pra todos, até quem ganhou. Sai quem está há mais jogos seguidos sem descansar.</p>`}
   <button class="btn" style="width:100%;margin-top:8px" data-act="finso">Só finalizar, sem rodízio</button>`);
 }
 
@@ -1142,8 +1159,8 @@ document.addEventListener('click',ev=>{
     case'editp':openPlayer(+x);return;
     case'finok':closeSheet();if(plan){const mix=x==='mix';
       if(mix){ // todo mundo em quadra pode sair; quem estava esperando entra primeiro
-        const ordem=[...(S.rule==='fila'?S.Q:porFolga(S.Q,S.Q)),...porFolga([...S.A,...S.B],S.Q)];
-        [plan.A,plan.B]=mixTeams(ordem.slice(0,2*N),S.A);plan.Q=ordem.slice(2*N);plan.st={a:0,b:0};plan.msg='Times sorteados de novo.'}
+        const ordem=[...(S.rule==='fila'?S.Q:porDescanso(S.Q,true)),...porDescanso([...S.A,...S.B],true)];
+        [plan.A,plan.B]=mixTeams(ordem.slice(0,2*N),S.A,true);plan.Q=ordem.slice(2*N);plan.st={a:0,b:0};plan.msg='Times sorteados de novo.'}
       applyPlan(plan);plan=null;if(mix){save();render();openDrawn('mix');return}}break;
     case'remix':[S.A,S.B]=mixTeams([...S.A,...S.B],S.A);save();render();openDrawn('mix');return;
     case'finso':closeSheet();if(plan){saveMatch(plan);plan=null;S.st={a:0,b:0};newMatch();S.toast='Partida salva. Os times continuam como estão.'}break;
@@ -1212,7 +1229,7 @@ document.addEventListener('click',ev=>{
     case'hapaga':if(member())return;openConfirm('Apagar partida?','A partida sai do histórico e das vitórias no ranking. Os pontos anotados de cada jogador continuam.','hapagaok','Apagar');return;
     case'hapagaok':closeSheet();if(hd&&!member()){S.h.splice(hd.i,1);hd=null;S.toast='Partida apagada.'}break;
     case'sst':setDraft(x,draft[x]+ +y);return;
-    case'finmix':closeSheet();if(plan){const antes=[...plan.A];[plan.A,plan.B]=mixTeams([...plan.A,...plan.B],antes);plan.st={a:0,b:0};plan.msg='Times misturados. Bora pra próxima.';applyPlan(plan);plan=null}break;
+    case'finmix':closeSheet();if(plan){const antes=[...plan.A];[plan.A,plan.B]=mixTeams([...plan.A,...plan.B],antes,true);plan.st={a:0,b:0};plan.msg='Times misturados. Bora pra próxima.';applyPlan(plan);plan=null}break;
     case'size':setSize(+x);break;
     case'mao':mao={};S.A.forEach(i=>mao[i]='a');S.B.forEach(i=>mao[i]='b');openMao();return;
     case'mt':if(mao[+x]===y)delete mao[+x];else mao[+x]=y;openMao();return;
@@ -1224,7 +1241,7 @@ document.addEventListener('click',ev=>{
     case'clkr':S.clk={left:durS(),run:false,at:0};break;
     case'pres':togglePres(+x);return;
     case'draw':{if(S.present.length<2){closeSheet();S.toast='Marque quem está no jogo antes de sortear.';break}if(!x&&S.present.length>2*N){openDrawChoice();return}
-      const todos=x==='todos',all=x==='all',ids=all?[...S.present]:(todos?porFolga(S.present):S.present).slice(0,2*N),[p,q]=balance(ids,all?Math.ceil(ids.length/2):N);
+      const todos=x==='todos',all=x==='all',ids=all?[...S.present]:(todos?porDescanso(S.present):S.present).slice(0,2*N),[p,q]=balance(ids,all?Math.ceil(ids.length/2):N,S.A);
       S.A=p;S.B=q;S.Q=S.present.filter(v=>!ids.includes(v));S.st={a:0,b:0};newMatch();S.toast='';closeSheet();save();render();openDrawn(x);return}
     case'fill':['A','B'].forEach(k=>{while(S[k].length<N&&S.Q.length)S[k].push(S.Q.shift())});break;
     case'rule':S.rule=x;break;

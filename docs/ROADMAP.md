@@ -12,7 +12,9 @@
 - **v0.6:** tudo dentro do jogo (presença, chamada, times, placar, ranking e regras), abas Jogos e Grupo, pontos com faltas e fim de partida numa tela só.
 - **v0.7:** finalizar partida sem próxima, montar times na mão e histórico de partidas do grupo e de cada pessoa.
 - **v0.8:** trocar o lado dos times no placar e cara ou coroa.
-- **v0.9 (agora):** editar ou apagar partida finalizada (só organizador), horário da partida e trava contra duplicata.
+- **v0.9:** editar ou apagar partida finalizada (só organizador), horário da partida e trava contra duplicata.
+- **v0.10:** rodízio justo e sortear quem sai junto com os times.
+- **v0.11 (agora):** sai quem está há mais jogos seguidos sem descansar, e o sorteio evita repetir parceiros do dia.
 
 ## Próximo
 
