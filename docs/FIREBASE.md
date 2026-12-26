@@ -12,7 +12,7 @@ Para ligar o grupo compartilhado, siga os passos abaixo uma vez. Tudo cabe no pl
 
 1. **Authentication › Começar › Método de login › Google › Ativar.**
 2. Escolha o e-mail de suporte e salve.
-3. **Authentication › Configurações › Domínios autorizados:** adicione o domínio da Vercel (ex.: `quem-fica.vercel.app`) e o domínio próprio, se tiver.
+3. **Authentication › Configurações › Domínios autorizados:** adicione o domínio da Vercel (ex.: `quem-fica-mu.vercel.app`) e o domínio próprio, se tiver. Confira o endereço no painel da Vercel: sem o `-mu`, o endereço é de outro site e não deve ser autorizado.
 
 ## 3. Criar o banco
 
@@ -27,7 +27,7 @@ Para ligar o grupo compartilhado, siga os passos abaixo uma vez. Tudo cabe no pl
 ```js
 window.QF_FIREBASE = {
   apiKey: '...',
-  authDomain: 'quem-fica.vercel.app',   // ver passo 6
+  authDomain: 'quem-fica-mu.vercel.app',   // ver passo 6
   projectId: '...',
   appId: '...'
 };
@@ -135,7 +135,7 @@ A solução é fazer o login passar pelo próprio domínio do app:
 ```
 
 3. No Google Cloud Console (**APIs e serviços › Credenciais › cliente OAuth "Web client"**),
-   adicione em **URIs de redirecionamento autorizados**: `https://quem-fica.vercel.app/__/auth/handler`.
+   adicione em **URIs de redirecionamento autorizados**: `https://quem-fica-mu.vercel.app/__/auth/handler`.
 
 ## 7. Conferir
 

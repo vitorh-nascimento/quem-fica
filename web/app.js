@@ -145,6 +145,8 @@ function applyCloud(){
   S.ev=[];S.h=[];
   for(const d of Object.keys(C.dias||{}).sort()){S.ev.push(...(C.dias[d].ev||[]));S.h.push(...(C.dias[d].h||[]))}
   S.ev.sort((a,b)=>a.id-b.id);S.h.sort((a,b)=>b.d.localeCompare(a.d)||b.m-a.m);
+  // quem marca sem ser organizador não grava eid: o próximo lance segue o maior número que já existe
+  S.eid=S.ev.reduce((n,e)=>Math.max(n,(+e.id||0)+1),+S.eid||1);
   S.pres=JSON.parse(JSON.stringify(C.presencas||{}));
   // apelido escolhido por cada pessoa aparece no lugar do nome; n0 guarda o do cadastro (não é regravado)
   for(const m of Object.values((C.group&&C.group.perfis)||{})){const p=m&&apelido(m)&&S.players.find(p=>p.id===m.pid);if(p){p.n0=p.n;p.n=apelido(m)}}

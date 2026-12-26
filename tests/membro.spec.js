@@ -392,3 +392,22 @@ test('membro: "Quem sou eu" some depois de escolher; quem troca é o organizador
   await expect(page.getByRole('button', { name: /Meu perfil/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Quem sou eu/ })).toHaveCount(0);
 });
+
+test('membro marcando o placar: cada ponto fica com quem fez, mesmo com a nuvem respondendo no meio', async ({ page }) => {
+  // só organizador grava eid (próximo número de lance): pra quem só marca, o da nuvem fica parado em 1
+  const dados = { ...DADOS, sp: 'volei', per: 1, m: 1, eid: 1, live: 'emeu', present: [1, 2], A: [1], B: [2], Q: [], st: { a: 0, b: 0 }, clk: { left: 0, run: false, at: 0 } };
+  await abre(page, false, dados, `C.group.marcador='u-eu';
+    C.push=S=>{C.dias={'2026-12-10':JSON.parse(JSON.stringify({ev:S.ev,h:S.h}))};setTimeout(()=>dispatchEvent(new CustomEvent('qfcloud',{detail:{type:'data'}})))};`);
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await page.locator('.steps [data-act="step:placar"]').click();
+  const lances = () => page.evaluate(() => ((QF_CLOUD.dias['2026-12-10'] || {}).ev || []).map(e => [e.id, e.side, e.pid]));
+  const quer = [];
+  for (const [lado, pid] of [['a', 1], ['b', 2], ['a', 1]]) {
+    await page.locator(`[data-act^="add:${lado}:"]`).first().click();
+    await sheet(page).locator(`[data-act="who:${pid}"]`).click();
+    quer.push([quer.length + 1, lado, pid]);
+    await expect.poll(lances).toEqual(quer);
+  }
+  await page.locator('[data-act="undo"]').click();
+  await expect.poll(lances).toEqual(quer.slice(0, 2));
+});
