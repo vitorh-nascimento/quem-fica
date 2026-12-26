@@ -1,5 +1,19 @@
 # Novidades do Quem Fica
 
+## Versão 0.12 · 25 de dezembro de 2026
+
+**Seu grupo mais protegido.** Você não precisa instalar nada: é só abrir o app com internet.
+
+- **Tirou alguém do grupo? O link de convite muda sozinho:** o antigo para de funcionar. Mande o novo para quem ainda vai entrar.
+- **Quem sou eu:** cada pessoa escolhe o próprio nome uma vez, só entre os nomes livres. Errou? Peça para quem organiza trocar.
+- **Partida terminada fica guardada:** só quem organiza pode corrigir ou apagar.
+- **Confirmar só com o nome:** agora está ligado. Quem recebe o link do jogo entra sem conta Google.
+- **Placar:** quando quem marcava não era organizador, um ponto podia aparecer com o nome de outra pessoa. Corrigido.
+- **Seu jogo:** quem cria um jogo volta a conseguir editar e excluir esse jogo.
+- **Mais segurança:** reforçamos a proteção dos dados do grupo e do login.
+
+---
+
 ## Versão 0.11 · 24 de dezembro de 2026
 
 - **Quem chega atrasado não sai antes da hora:** agora sai quem está há mais jogos seguidos sem descansar. Empatou, sai quem jogou mais no dia. Empatou de novo, é sorte.
