@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "playwright test",
-    "test:regras": "npx firebase-tools emulators:exec --only firestore --project demo-quemfica \"node --test tests-regras/regras.test.mjs\""
+    "test:regras": "npx -y firebase-tools@16.0.1 emulators:exec --only firestore --project demo-quemfica \"node --test tests-regras/regras.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "1.66.0"
