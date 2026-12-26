@@ -87,7 +87,7 @@ Valores em dinheiro são números em reais (`12.5`) e só viram texto na tela (`
 | Documento | Conteúdo | Quem escreve |
 | --- | --- | --- |
 | `usuarios/{uid}` | `{grupos[], atual, nomes{}}`: grupos da pessoa | a própria pessoa |
-| `convites/{token}` | `{gid, nome}`. O token é o segredo do link. | organizador |
+| `convites/{token}` | `{gid, nome}`. O token é o segredo do link e só abre enquanto for o convite atual do grupo. Trocado, vira `{gid, desativado: true}` e fica lá: ninguém apaga nem reaproveita. | organizador |
 | `grupos/{gid}` | `{nome, dono, admins[], membros[], perfis{uid: {nome, foto, pid}}, convite, dados}`. `dados` é o estado `S` sem o que é do aparelho nem do dia. | organizador; membro só o próprio perfil e entrar/sair |
 | `grupos/{gid}/dias/{aaaa-mm-dd}` | `{ev[], h[]}`: lances e partidas do dia | organizador |
 | `grupos/{gid}/presencas/{ocorrência}` | `{r: {idJogador: {s, at, late}}}` | organizador de todos; membro só a própria resposta |

@@ -2,7 +2,8 @@ rules_version = '2';
 
 // Quem Fica: quem pode ler e escrever o quê.
 // - usuarios/{uid}: só o próprio usuário.
-// - convites/{token}: qualquer um com o token lê o nome do grupo (o token é o segredo); só organizador cria.
+// - convites/{token}: qualquer um com o token atual do grupo lê o nome dele (o token é o segredo); só organizador cria.
+//   Convite trocado não é apagado: fica desativado, sem o nome do grupo, e o código nunca mais serve pra outro.
 // - Quem entra sem conta Google (login anônimo) só entra como visitante e não cria grupo.
 // - grupos/{gid}: membros leem; organizadores (admins) escrevem; dono não pode ser tirado.
 //   Membro comum só mexe no próprio perfil e pode se acrescentar à lista de jogadores uma vez. Quem tem o convite entra se mandar o token certo.
@@ -214,28 +215,44 @@ service cloud.firestore {
     }
 
     match /convites/{token} {
-      allow get: if true; // só nome e id do grupo; o token é o segredo
+      // desativado guarda só o id do grupo: o nome não fica num link que não vale mais
+      function conviteOk(c) {
+        return !('desativado' in c) || (c.desativado == true && c.keys().hasOnly(['gid', 'desativado']));
+      }
+      // só nome e id do grupo; o token é o segredo. Vale só o convite atual: o que uma versão antiga do app
+      // deixou sem marcar e o de um grupo excluído também não abrem
+      allow get: if !('desativado' in resource.data) && grupo(resource.data.gid).convite == token;
       allow list: if false;
-      allow create: if isAdmin(request.resource.data.gid);
-      allow update: if isAdmin(resource.data.gid) && request.resource.data.gid == resource.data.gid;
-      allow delete: if isAdmin(resource.data.gid);
+      allow create: if isAdmin(request.resource.data.gid) && conviteOk(request.resource.data);
+      // desativado não volta a valer, nem pro mesmo grupo
+      allow update: if isAdmin(resource.data.gid) && request.resource.data.gid == resource.data.gid
+        && conviteOk(request.resource.data)
+        && (!('desativado' in resource.data) || 'desativado' in request.resource.data);
+      allow delete: if false; // apagado, o código ficaria livre pra outro grupo
     }
 
     match /grupos/{gid} {
+      // o convite do grupo é sempre um código novo: um que já existe, até de um grupo excluído, não volta a valer
+      function conviteNovo() {
+        return !exists(/databases/$(database)/documents/convites/$(request.resource.data.convite));
+      }
+
       allow get: if signed() && request.auth.uid in resource.data.membros;
       allow list: if false;
 
       allow create: if signed() && !anon()
         && request.resource.data.dono == request.auth.uid
         && request.resource.data.admins == [request.auth.uid]
-        && request.resource.data.membros == [request.auth.uid];
+        && request.resource.data.membros == [request.auth.uid]
+        && conviteNovo();
 
       allow update: if signed() && (
-        // organizador: tudo, menos tirar o dono
+        // organizador: tudo, menos tirar o dono e reaproveitar convite
         (request.auth.uid in resource.data.admins
           && request.resource.data.dono == resource.data.dono
           && resource.data.dono in request.resource.data.admins
-          && resource.data.dono in request.resource.data.membros)
+          && resource.data.dono in request.resource.data.membros
+          && (request.resource.data.get('convite', null) == resource.data.get('convite', null) || conviteNovo()))
         // membro: só o próprio perfil, sem se promover nem virar outra pessoa (e visitante não se vira de galera sozinho)
         || (request.auth.uid in resource.data.membros
           && !(request.auth.uid in resource.data.perfis

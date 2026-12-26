@@ -64,6 +64,7 @@ Limites que as regras impõem:
 - Quem marca o placar só grava o dia de hoje (com folga até a manhã seguinte), um lance ou partida por vez, e não apaga partida terminada.
 - Cada um escolhe quem é na lista uma vez, e só um nome livre. Trocar é com o organizador. Em grupo com mais de 50 pessoas, só o organizador liga a conta a um nome que já está na lista.
 - Tirar alguém do grupo troca o link de convite.
+- Convite trocado fica desativado, sem o nome do grupo. O código não é apagado nem volta a valer, em nenhum grupo.
 
 ## Confirmar só com o nome (sem conta Google)
 
