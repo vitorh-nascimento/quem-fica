@@ -74,6 +74,27 @@ test('dias: quem marca o placar não apaga nem mexe no histórico', async () => 
   await pode('org', [hoje, { ev: [], h: [] }]);
   await pode('org', [velho, null]);
 });
+test('dias: quem marca o placar tira no máximo um lance por gravação', async () => {
+  const { dias } = await grupo(), d = `${dias}/${HOJE}`, L = [1, 2, 3, 4].map(i => lance(i)), h = [partida(1)], quem = lance(3, { pid: 1 });
+  await pode('owner', [d, { ev: L, h }]);
+  await nega('anon-ze', [d, { ev: [], h }]);
+  await nega('anon-ze', [d, { ev: L.slice(0, 2), h }]);
+  await nega('anon-ze', [d, { ev: [L[0], L[1], lance(5)], h }]); // saem dois, entra um
+  await nega('anon-ze', [d, { ev: [], h: [partida(2), ...h] }]); // junto com o fim da partida
+  await nega('anon-ze', [d, { ev: [L[0], L[0], L[0], L[0]], h }]);
+  // fila de gravações feitas sem internet: chegam uma a uma, na ordem
+  for (const ev of [L.slice(0, 3), [L[0], L[1], quem], [L[0], quem], [L[0], quem, lance(5)], [L[0], quem, lance(5, { pid: 3 })], [quem, lance(5, { pid: 3 })]])
+    await pode('anon-ze', [d, { ev, h }]);
+  await pode('anon-ze', [d, { ev: [quem, lance(5, { pid: 3 })], h: [partida(2), ...h] }]);
+  await pode('owner', [d, { ev: [L[0]], h: [] }]);
+  await pode('anon-ze', [d, { ev: [L[1]], h: [] }]); // desfez o único lance do dia (o app não grava) e marcou outro
+  await pode('anon-ze', [d, { ev: [], h: [] }]);
+  const muitos = Array.from({ length: 600 }, (_, i) => lance(i + 1, { m: 1 + Math.floor(i / 50) }));
+  await pode('owner', [d, { ev: muitos, h }]);
+  await nega('anon-ze', [d, { ev: muitos.slice(2), h }]);
+  await pode('anon-ze', [d, { ev: muitos.slice(0, -1), h }]);
+  await pode('org', [d, { ev: [], h: [] }]); // organizador zera tudo de uma vez
+});
 test('dias: só entra partida e lance no formato certo', async () => {
   const { dias } = await grupo(), d = `${dias}/${HOJE}`, x = '"><img src=x>';
   for (const h of [partida(2, { t: x }), partida(2, { t: GRANDE }), partida(2, { sa: x }), partida(2, { u: x }), partida(2, { w: x }), partida(2, { a: [x] }), partida(2, { d: dia(-7) }), partida(2, { lixo: 1 }), partida(2, { sp: 'xadrez' }), x])

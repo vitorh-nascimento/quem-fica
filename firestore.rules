@@ -11,7 +11,7 @@ rules_version = '2';
 //   Qualquer membro (menos visitante) cria jogo novo; quem criou edita, cancela e exclui o próprio jogo; o resto é do organizador.
 //   Membro só escolhe quem é na lista (pid) uma vez, e só um nome que não é de outra conta. Trocar é com o organizador.
 //   Quem pega o placar ("marcador") grava só os campos da partida em andamento.
-// - grupos/{gid}/dias: lances e partidas. Organizador faz tudo; quem marca o placar só acrescenta no dia de hoje e não apaga partida.
+// - grupos/{gid}/dias: lances e partidas. Organizador faz tudo; quem marca o placar só mexe no dia de hoje, um lance ou partida por vez, e não apaga partida.
 // - Todo campo que um membro grava tem formato e tamanho limitados: um texto enorme travaria o grupo (1 MB por documento).
 // Testes: npm run test:regras (tests-regras/).
 // - grupos/{gid}/presencas/{ocorrência}: organizador escreve de todos; membro só a resposta do próprio jogador.
@@ -97,7 +97,8 @@ service cloud.firestore {
         && h.a.concat(h.b).concat(h.get('q', [])).size() <= 200
         && h.a.concat(h.b).concat(h.get('q', [])).hasOnly(gente);
     }
-    // quem marca o placar grava um lance ou partida por vez; lance pode sair (desfazer), partida terminada não
+    // quem marca o placar grava um lance ou partida por vez; partida terminada não sai.
+    // Lance sai um por vez: some (desfazer) ou dá lugar a outro (quem fez o ponto)
     function diaOk(gid, dia, velho) {
       let novo = request.resource.data;
       let d = grupo(gid).dados;
@@ -105,6 +106,7 @@ service cloud.firestore {
       let h = novo.h.removeAll(velho.h);
       return novo.keys().hasOnly(['ev', 'h'])
         && ev.size() <= 1 && novo.ev.size() <= velho.ev.size() + 1 && (ev.size() == 0 || lanceOk(ev[0], dia))
+        && velho.ev.removeAll(novo.ev).size() <= 1 && novo.ev.size() >= velho.ev.size() - 1
         && h.size() <= 1 && novo.h.size() <= velho.h.size() + 1 && novo.h.hasAll(velho.h)
         && (h.size() == 0 || partidaOk(h[0], dia, naPartida(d).concat(d.get('present', []))));
     }
