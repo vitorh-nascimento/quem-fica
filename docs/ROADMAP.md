@@ -14,7 +14,8 @@
 - **v0.8:** trocar o lado dos times no placar e cara ou coroa.
 - **v0.9:** editar ou apagar partida finalizada (só organizador), horário da partida e trava contra duplicata.
 - **v0.10:** rodízio justo e sortear quem sai junto com os times.
-- **v0.11 (agora):** sai quem está há mais jogos seguidos sem descansar, e o sorteio evita repetir parceiros do dia.
+- **v0.11:** sai quem está há mais jogos seguidos sem descansar, e o sorteio evita repetir parceiros do dia.
+- **v0.12 (agora):** grupo mais protegido, convite que muda ao tirar alguém, confirmar só com o nome ligado e testes automáticos no GitHub.
 
 ## Próximo
 
