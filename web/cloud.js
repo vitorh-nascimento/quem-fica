@@ -60,7 +60,7 @@ async function boot() {
     try { const { user } = await A.signInAnonymously(auth); await A.updateProfile(user, { displayName: opts.nome }); }
     catch (e) {
       console.error(e); C.anon = null;
-      C.error = e.code === 'auth/operation-not-allowed' ? 'Entrar só com o nome ainda não está ligado. Entre com o Google por enquanto.' : 'Não deu pra entrar. Confira a internet e tente de novo.';
+      C.error = ['auth/operation-not-allowed', 'auth/admin-restricted-operation'].includes(e.code) ? 'Entrar só com o nome ainda não está ligado. Entre com o Google por enquanto.' : 'Não deu pra entrar. Confira a internet e tente de novo.';
       emit('status');
     }
   };
