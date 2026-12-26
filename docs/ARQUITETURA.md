@@ -129,6 +129,7 @@ então nunca fala com o Firebase de verdade. Sobe sozinho o `node tests/servidor
 
 - Primeira vez: `npm install` e `npx playwright install chromium`.
 - Rodar: `npm test`. Um teste só: `npx playwright test -g "placar"`.
+- Os testes rodam com os cabeçalhos do `vercel.json`. Endereço externo novo (script, chamada, imagem) precisa entrar na `Content-Security-Policy` de lá, senão o navegador bloqueia. As páginas `/__/` (login do Google) ficam fora dela de propósito.
 - Regras do Firestore: `npm run test:regras` (precisa de Java 25).
 - No GitHub, os dois rodam sozinhos em cada pull request e em cada push na `main` (`.github/workflows/testes.yml`). Falhou uma tela? As imagens ficam no artefato `telas-que-falharam`.
 - Cobre: agenda (criar, presença, cancelar/desfazer, excluir), chamada, quem está no jogo, sorteio (aleatório, fixos, ímpar,

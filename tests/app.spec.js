@@ -692,3 +692,16 @@ test('misturar de novo sempre muda os times', async ({ page }) => {
     expect(chave(await state(page))).not.toBe(antes);
   }
 });
+
+test('segurança: a CSP vale no app, barra código injetado e não bloqueia nada do uso normal', async ({ page }) => {
+  await page.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', e => __csp.push(e.effectiveDirective + ' ' + e.blockedURI)); });
+  const r = await page.goto('/');
+  expect(r.headers()['content-security-policy']).toContain("frame-ancestors 'self'");
+  expect(r.headers()['x-frame-options']).toBe('SAMEORIGIN');
+  await exemplo(page);
+  await expect(page.locator('.ecard')).toHaveCount(1);
+  expect(await page.evaluate(() => __csp)).toEqual([]);
+  await page.evaluate(() => { document.getElementById('view').insertAdjacentHTML('beforeend', '<img src="/nada" onerror="window.__rodou=1">'); });
+  await expect.poll(() => page.evaluate(() => __csp.length)).toBe(1);
+  expect(await page.evaluate(() => window.__rodou)).toBeUndefined();
+});
