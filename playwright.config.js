@@ -4,5 +4,5 @@ module.exports = {
   snapshotPathTemplate: '{testDir}/telas/{arg}{ext}',
   use: { baseURL: 'http://localhost:5173', viewport: { width: 375, height: 812 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' },
   expect: { toHaveScreenshot: { maxDiffPixels: 50 } },
-  webServer: { command: 'python -m http.server 5173 --directory web', url: 'http://localhost:5173', reuseExistingServer: true },
+  webServer: { command: 'node tests/servidor.mjs', url: 'http://localhost:5173', reuseExistingServer: true },
 };
