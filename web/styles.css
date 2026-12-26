@@ -21,6 +21,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .brand b{font:800 28px/1 'Barlow Condensed',sans-serif;letter-spacing:-.01em}
 .brand b i{font-style:normal;color:var(--a)}
 .brand span{color:var(--mute);font-size:14px}
+.brand .by{margin-right:auto;color:var(--mute);font-size:12px;white-space:nowrap}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
 .chip{flex:none;min-height:36px;padding:0 14px;border-radius:99px;background:var(--soft);font-weight:600;font-size:14px}
 .chip.on{background:var(--ink);color:var(--app)}
