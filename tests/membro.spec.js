@@ -317,3 +317,78 @@ test('membro: troca o lado no próprio celular sem precisar ser organizador', as
   await expect(page.locator('body')).toHaveClass(/inv/);
   await expect(page.getByRole('button', { name: 'Cara ou coroa' })).toBeHidden(); // não está marcando o placar
 });
+
+/* Texto de outra pessoa nunca pode virar código na tela: cada campo leva uma imagem quebrada que se denuncia em __rodou */
+const RUIM = campo => `"><img src=x onerror="(window.__rodou=window.__rodou||[]).push('${campo}')">`;
+const rodou = async page => {
+  expect(await page.locator('img[src="x"]').count()).toBe(0);
+  expect(await page.evaluate(() => window.__rodou || [])).toEqual([]);
+};
+
+test('segurança: texto gravado por quem marca o placar não roda na tela de ninguém', async ({ page }) => {
+  const d = '2026-12-10', dados = {
+    ...DADOS, sp: 'volei', per: 2, m: 2, live: 'emeu', present: [1, 2],
+    A: [1, RUIM('A')], B: [2, RUIM('B')], Q: [RUIM('Q')], st: { a: RUIM('st.a'), b: RUIM('st.b') }, clk: { left: RUIM('clk'), run: false, at: 0 },
+  };
+  const h = { m: 1, sp: 'volei', a: [1], b: [2], w: 'a', d, jg: 'emeu' };
+  const e = { id: 1, m: 2, sp: 'volei', d, side: 'a', k: 'pt', v: 1, sc: 1, pid: null, t: '10:00', jg: 'emeu' };
+  const dias = { [d]: {
+    h: [{ ...h, sa: 25, sb: 20, t: '09:30' }, { ...h, m: 0, sa: RUIM('h.sa'), sb: RUIM('h.sb'), u: RUIM('h.u'), t: RUIM('h.t') }],
+    ev: [{ ...e, id: 1, t: RUIM('e.t') }, { ...e, id: 2, k: RUIM('e.k') }, { ...e, id: 3, side: RUIM('e.side') }, { ...e, id: 4, v: RUIM('e.v') }],
+  } };
+  await abre(page, true, dados, `C.dias=${JSON.stringify(dias)};`);
+
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="grpseg:partidas"]').click();
+  await expect(page.locator('.partidas li')).toHaveCount(2);
+  await expect(page.locator('.partidas')).toContainText('09:30'); // horário de verdade continua
+  await expect(page.locator('.partidas')).toContainText('25 × 20');
+  await rodou(page);
+  for (const i of [0, 1]) {
+    await page.locator('.partidas [data-act^="hed:"]').nth(i).click();
+    await expect(sheet(page)).toContainText('Corrigir partida');
+    await rodou(page);
+    await sheet(page).getByRole('button', { name: 'Cancelar' }).click();
+  }
+  await page.locator('[data-act="grpseg:ranking"]').click();
+  await rodou(page);
+
+  await page.locator('[data-act="tab:agenda"]').click();
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  for (const passo of ['chamada', 'times', 'placar', 'ranking']) {
+    await page.locator(`.steps [data-act="step:${passo}"]`).click();
+    await rodou(page);
+  }
+});
+
+test('segurança: jogo criado por membro e nome de grupo não rodam código', async ({ page }) => {
+  const mau = { ...jogo('e9' + RUIM('ev.id'), 'Racha', 4, 'u-eu'), min: RUIM('ev.min'), vagas: RUIM('ev.vagas'), t: RUIM('ev.t'), f: RUIM('ev.f') };
+  await abre(page, false, { ...DADOS, evs: [mau] });
+  await rodou(page);
+  await page.locator('.ehead').click();
+  await expect(page.locator('.steps')).toBeVisible();
+  await rodou(page);
+
+  await page.evaluate(nome => { QF_CLOUD.error = `Você não faz mais parte do grupo ${nome}.`; dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'status' } })); }, RUIM('grupo'));
+  await expect(page.locator('#view .note').first()).toContainText('Você não faz mais parte do grupo');
+  await rodou(page);
+});
+
+test('organizador: tirar alguém avisa que o link de convite mudou', async ({ page }) => {
+  await abre(page, true, DADOS, `C.group.membros.push('u-ze');C.group.perfis['u-ze']={nome:'Zé',pid:null};C.removeMember=async u=>{C.calls.push(['removeMember',u])};`);
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="memb:u-ze"]').click();
+  await sheet(page).getByRole('button', { name: 'Tirar do grupo' }).click();
+  await expect(sheet(page)).toContainText('O link de convite muda, e o antigo para de funcionar.');
+  await sheet(page).getByRole('button', { name: 'Tirar do grupo' }).click();
+  await expect(page.locator('#view .note').first()).toContainText('O link de convite mudou: mande o novo');
+  expect(await calls(page, 'removeMember')).toEqual([['removeMember', 'u-ze']]);
+});
+
+test('membro: "Quem sou eu" some depois de escolher; quem troca é o organizador', async ({ page }) => {
+  await abre(page);
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="grpseg:ajustes"]').click();
+  await expect(page.getByRole('button', { name: /Meu perfil/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Quem sou eu/ })).toHaveCount(0);
+});

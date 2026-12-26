@@ -1,0 +1,196 @@
+// Testes das regras do Firestore no emulador (precisa de Java instalado, ver docs/FIREBASE.md): npm run test:regras
+// Sem dependências: fala com o emulador por REST, com token sem assinatura (só o emulador aceita).
+// Cada teste usa um grupo próprio, então podem rodar juntos.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
+const BASE = 'projects/demo-quemfica/databases/(default)/documents', URL_ = `http://${HOST}/v1/${BASE}`;
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+const token = uid => {
+  if (uid === 'owner') return 'owner'; // ignora as regras: só pra preparar e conferir
+  const iat = Math.floor(Date.now() / 1000);
+  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ iss: 'https://securetoken.google.com/demo-quemfica', aud: 'demo-quemfica', sub: uid, user_id: uid, iat, exp: iat + 3600,
+    firebase: { sign_in_provider: uid.startsWith('anon') ? 'anonymous' : 'google.com', identities: {} } })}.`;
+};
+const enc = v => v === null ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'string' ? { stringValue: v }
+  : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
+  : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: encF(v) } };
+const encF = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, enc(v)]));
+/* escritas: [caminho, dados] grava o documento inteiro; [caminho, null] apaga */
+async function commit(uid, ...ws) {
+  const writes = ws.map(([p, d]) => d ? { update: { name: `${BASE}/${p}`, fields: encF(d) } } : { delete: `${BASE}/${p}` });
+  const r = await fetch(`${URL_}:commit`, { method: 'POST', headers: { Authorization: `Bearer ${token(uid)}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) });
+  return { ok: r.ok, status: r.status, txt: r.ok ? '' : await r.text() };
+}
+const pode = async (uid, ...ws) => { const r = await commit(uid, ...ws); assert.ok(r.ok, `devia deixar (${uid}): ${r.txt}`); };
+const nega = async (uid, ...ws) => { const r = await commit(uid, ...ws); assert.equal(r.status, 403, `devia negar (${uid}), veio ${r.status} ${r.txt}`);
+  assert.doesNotMatch(r.txt, /maximum of \d+ expressions/i, 'negou por estourar o limite de expressões, não pela regra'); };
+const le = async (uid, p) => (await fetch(`${URL_}/${p}`, { headers: { Authorization: `Bearer ${token(uid)}` } })).status;
+
+const dia = n => new Date(Date.now() - 3 * 36e5 + n * 864e5).toISOString().slice(0, 10); // hoje em Brasília + n dias
+const HOJE = dia(0);
+const jog = (id, n) => ({ id, n, l: 3, p: '', g: '', fx: false, mensal: false, mok: true, furos: 0 });
+const jogo = (id, by) => ({ id, n: 'Racha', sp: 'volei', rep: true, dow: 4, date: HOJE, t: '19:00', f: '21:00', loc: 'Quadra', addr: '', vagas: 0, pay: 'free', val: 0, mval: 0, prazo: 6, min: 4, paid: {}, ...(by ? { by } : {}) });
+const GRANDE = 'x'.repeat(700_000);
+const lance = (id, x) => ({ id, m: 2, sp: 'volei', d: HOJE, side: 'a', k: 'pt', v: 1, sc: 1, pid: null, t: '10:00', jg: 'e1', ...x });
+const partida = (m, x) => ({ m, sp: 'volei', a: [1], b: [2], sa: 25, sb: 20, w: 'a', q: [3], d: HOJE, t: '10:00', jg: 'e1', ...x });
+
+let n = 0;
+/* org = organizador (jogador 1), bia = membro (2), novo = membro sem nome na lista, anon-ze = visitante marcando o placar (3); jogador 4 está livre */
+async function grupo(mais = {}) {
+  const gid = `g${process.pid}x${++n}`, g = {
+    nome: 'Vôlei', dono: 'org', admins: ['org'], membros: ['org', 'bia', 'novo', 'anon-ze'], convite: 'tok' + gid, marcador: 'anon-ze', marcadorEm: 1,
+    perfis: { org: { nome: 'Org', foto: '', pid: 1 }, bia: { nome: 'Bia', foto: '', pid: 2 }, novo: { nome: 'Novo', foto: '', pid: null }, 'anon-ze': { nome: 'Zé', foto: '', pid: 3, semConta: true, visitante: true, jogo: 'e1' } },
+    dados: { players: [jog(1, 'Org'), jog(2, 'Bia'), jog(3, 'Zé'), jog(4, 'Livre')], nid: 5, evs: [jogo('e1'), jogo('ebia', 'bia')], present: [1, 2, 3], A: [1], B: [2], Q: [3], st: { a: 0, b: 0 }, m: 2, clk: { left: 0, run: false, at: 0 } }, ...mais };
+  await pode('owner', [`grupos/${gid}`, g], [`convites/${g.convite}`, { gid, nome: g.nome }]);
+  return { gid, g, p: `grupos/${gid}`, dias: `grupos/${gid}/dias` };
+}
+const comPerfil = (g, uid, x) => ({ ...g, perfis: { ...g.perfis, [uid]: { ...g.perfis[uid], ...x } } });
+const comDados = (g, x) => ({ ...g, dados: { ...g.dados, ...x } });
+
+test('dias: quem marca o placar grava o jogo de hoje', async () => {
+  const { dias } = await grupo(), d = `${dias}/${HOJE}`, L = [lance(1), lance(2)];
+  await pode('anon-ze', [d, { ev: [L[0]], h: [] }]);
+  await pode('anon-ze', [d, { ev: L, h: [] }]);
+  await pode('anon-ze', [d, { ev: [L[0], lance(2, { pid: 1 })], h: [] }]); // quem fez o ponto
+  await pode('anon-ze', [d, { ev: [L[0]], h: [] }]); // desfazer
+  await pode('anon-ze', [d, { ev: [lance(1, { side: null, k: 'def', sc: 0, pid: 3 })], h: [] }]);
+  await pode('anon-ze', [d, { ev: [L[0]], h: [partida(2)] }]);
+  await pode('anon-ze', [d, { ev: [L[0]], h: [partida(3, { u: 'set', sa: 2, sb: 1 }), partida(2)] }]);
+});
+test('dias: quem marca o placar não apaga nem mexe no histórico', async () => {
+  const { dias } = await grupo(), hoje = `${dias}/${HOJE}`, velho = `${dias}/${dia(-7)}`, V = { ev: [], h: [partida(1, { d: dia(-7) })] }, H = { ev: [lance(1)], h: [partida(1)] };
+  await pode('owner', [velho, V], [hoje, H]);
+  await nega('anon-ze', [velho, null]);
+  await nega('anon-ze', [hoje, null]);
+  await nega('anon-ze', [velho, { ev: [], h: [] }]);
+  await nega('anon-ze', [`${dias}/${dia(-30)}`, { ev: [], h: [] }]);
+  await nega('anon-ze', [`${dias}/lixo`, { ev: [], h: [] }]);
+  await nega('anon-ze', [`${dias}/${dia(5)}`, { ev: [], h: [] }]);
+  await nega('anon-ze', [hoje, { ...H, h: [] }]);
+  await nega('anon-ze', [hoje, { ...H, h: [partida(1, { w: 'b' })] }]);
+  await nega('bia', [hoje, { ev: [], h: H.h }]); // membro que não está marcando
+  await pode('org', [hoje, { ev: [], h: [] }]);
+  await pode('org', [velho, null]);
+});
+test('dias: só entra partida e lance no formato certo', async () => {
+  const { dias } = await grupo(), d = `${dias}/${HOJE}`, x = '"><img src=x>';
+  for (const h of [partida(2, { t: x }), partida(2, { t: GRANDE }), partida(2, { sa: x }), partida(2, { u: x }), partida(2, { w: x }), partida(2, { a: [x] }), partida(2, { d: dia(-7) }), partida(2, { lixo: 1 }), x])
+    await nega('anon-ze', [d, { ev: [], h: [h] }]);
+  for (const e of [lance(1, { t: x }), lance(1, { k: x }), lance(1, { side: x }), lance(1, { v: x }), lance(1, { pid: x }), lance(1, { lixo: 1 }), x])
+    await nega('anon-ze', [d, { ev: [e], h: [] }]);
+  await nega('anon-ze', [d, { ev: [], h: [], lixo: GRANDE }]);
+});
+test('placar: a partida em andamento só aceita números e quem já está no jogo', async () => {
+  const { p, g } = await grupo();
+  await pode('anon-ze', [p, comDados(g, { A: [1], B: [3], Q: [2], st: { a: 1, b: 0 }, m: 3, clk: { left: 12.5, run: true, at: Date.now() } })]);
+  for (const x of [{ A: ['"><img>'] }, { Q: [99] }, { st: { a: GRANDE, b: 0 } }, { m: 'x' }, { clk: { left: 'x', run: false, at: 0 } }, { clk: { left: 0, run: false, at: 0, lixo: GRANDE } }, { nid: 9 }])
+    await nega('anon-ze', [p, comDados(g, x)]);
+  await pode('owner', [p, g]);
+  await pode('bia', [p, { ...g, marcador: 'bia', marcadorEm: Date.now() }]);
+  await nega('bia', [p, { ...g, marcador: 'bia', marcadorEm: GRANDE }]);
+});
+
+test('perfil: ninguém assume o jogador de outra pessoa', async () => {
+  const { p, g } = await grupo();
+  await nega('bia', [p, comPerfil(g, 'bia', { pid: 1 })]); // de outra conta
+  await nega('bia', [p, comPerfil(g, 'bia', { pid: 4 })]); // livre, mas já tem um: quem troca é o organizador
+  await nega('bia', [p, comPerfil(g, 'bia', { pid: null })]);
+  await nega('novo', [p, comPerfil(g, 'novo', { pid: 1 })]);
+  await nega('novo', [p, comPerfil(g, 'novo', { pid: '1' })]);
+  await nega('novo', [p, comPerfil(g, 'novo', { pid: 5 })]); // número que ainda não é de ninguém
+  await pode('org', [p, comPerfil(g, 'bia', { pid: 4 })]);
+  await pode('owner', [p, g]);
+  await pode('novo', [p, comPerfil(g, 'novo', { pid: 4 })]);
+});
+test('perfil: grupo cheio ainda consegue achar o próprio nome, e o do último da lista é protegido', async () => {
+  const mk = q => { const m = ['org', 'novo', ...Array.from({ length: q - 2 }, (_, i) => 'u' + i)];
+    return { membros: m, marcador: null, perfis: Object.fromEntries(m.map((u, i) => [u, { nome: u, foto: '', pid: u === 'novo' ? null : i + 1 }])),
+      dados: { players: [], nid: 500, evs: [], present: [], A: [], B: [], Q: [], st: { a: 0, b: 0 }, m: 1, clk: { left: 0, run: false, at: 0 } } }; };
+  const { p, g } = await grupo(mk(50));
+  await nega('novo', [p, comPerfil(g, 'novo', { pid: 50 })]);
+  await pode('novo', [p, comPerfil(g, 'novo', { pid: 400, esp: { volei: { p: 'Líbero', fx: false } } })]);
+  const G = await grupo(mk(51)); // acima do limite: só o organizador liga
+  await nega('novo', [G.p, comPerfil(G.g, 'novo', { pid: 400 })]);
+  await pode('org', [G.p, comPerfil(G.g, 'novo', { pid: 400 })]);
+});
+test('perfil: tem campos e tamanho limitados', async () => {
+  const { p, g } = await grupo(), esp = Object.fromEntries(['volei', 'futebol', 'basquete', 'futevolei'].map(k => [k, { p: 'Levantadora', fx: true }]));
+  await pode('bia', [p, comPerfil(g, 'bia', { apelido: 'Bibi', esp })]);
+  await pode('owner', [p, g]);
+  for (const x of [{ lixo: 1 }, { nome: GRANDE }, { foto: GRANDE }, { apelido: GRANDE }, { jogo: GRANDE }, { esp: { volei: { p: GRANDE, fx: false } } }, { esp: { lixo: GRANDE } }, { esp: GRANDE }, { visitante: GRANDE }, { semConta: GRANDE }])
+    await nega('bia', [p, comPerfil(g, 'bia', x)]);
+  await nega('bia', [p, comPerfil(g, 'org', { nome: 'x' })]);
+  await nega('anon-ze', [p, comPerfil(g, 'anon-ze', { visitante: false })]);
+});
+test('lista: quem não está nela se acrescenta uma vez', async () => {
+  const { p, g } = await grupo();
+  const entra = (uid, x) => comPerfil(comDados(g, { players: [...g.dados.players, { ...jog(5, 'Novo'), ...x }], nid: 6 }), uid, { pid: 5 });
+  await nega('bia', [p, entra('bia')]);
+  await nega('novo', [p, entra('novo', { l: 5 })]);
+  await pode('novo', [p, entra('novo')]);
+});
+
+test('convite: não pode ser apontado pra outro grupo', async () => {
+  const { gid, g } = await grupo(), c = `convites/${g.convite}`;
+  const mau = await grupo({ dono: 'mau', admins: ['mau'], membros: ['mau'], perfis: { mau: { nome: 'Mau', foto: '', pid: null } } });
+  await nega('mau', [c, { gid: mau.gid, nome: 'Vôlei' }]);
+  await nega('org', [c, { gid: mau.gid, nome: 'Vôlei' }]);
+  await nega('mau', [c, null]);
+  await nega('bia', [c, { gid, nome: 'Outro' }]);
+  await pode('org', [c, { gid, nome: 'Vôlei novo' }]);
+});
+test('convite: quem foi tirado não volta com o link antigo', async () => {
+  const { gid, g, p } = await grupo(), { bia, ...perfis } = g.perfis, tira = u => u !== 'bia';
+  const depois = { ...g, membros: g.membros.filter(tira), perfis, convite: 'novo' + gid };
+  await pode('org', [p, depois], [`convites/novo${gid}`, { gid, nome: g.nome }]); // o que o removeMember grava
+  await pode('org', [`convites/${g.convite}`, null]);
+  const volta = tok => ({ ...depois, membros: [...depois.membros, 'bia'], perfis: { ...perfis, bia: { nome: 'Bia', foto: '', pid: null } }, ultimoConvite: tok });
+  await nega('bia', [p, volta(g.convite)]);
+  await pode('bia', [p, volta('novo' + gid)]);
+});
+test('entrar e sair do grupo', async () => {
+  const { g, p } = await grupo();
+  const entra = (uid, x) => ({ ...g, membros: [...g.membros, uid], perfis: { ...g.perfis, [uid]: { nome: 'Eu', foto: '', pid: null, ...x } }, ultimoConvite: g.convite });
+  await nega('eu', [p, entra('eu', { pid: 1 })]); // já entrar como outra pessoa
+  await nega('eu', [p, entra('eu', { lixo: GRANDE })]);
+  await nega('anon-eu', [p, entra('anon-eu')]); // sem conta só entra como visitante
+  await pode('anon-eu', [p, entra('anon-eu', { semConta: true, visitante: true, jogo: 'e1', apelido: 'Eu' })]);
+  await pode('owner', [p, g]);
+  const { bia, ...perfis } = g.perfis, membros = g.membros.filter(u => u !== 'bia');
+  await nega('bia', [p, { ...g, membros, perfis: { ...perfis, bia: { lixo: GRANDE } } }]);
+  await pode('bia', [p, { ...g, membros, perfis }]);
+  assert.equal(await le('bia', p), 403);
+  assert.equal(await le('novo', p), 200);
+});
+
+test('jogo: membro cria e mexe só no próprio, com campos limitados', async () => {
+  const { g, p } = await grupo(), [e1, eb] = g.dados.evs, evs = (l, jogoPos) => ({ ...comDados(g, { evs: l }), ...(jogoPos === undefined ? {} : { jogoPos }) });
+  await pode('novo', [p, evs([e1, eb, jogo('enovo', 'novo')])]);
+  await pode('owner', [p, g]);
+  await nega('anon-ze', [p, evs([e1, eb, jogo('ez', 'anon-ze')])]);
+  for (const x of [{ id: 'e"><img>' }, { t: GRANDE }, { f: '"><img>' }, { min: '"><img>' }, { date: GRANDE }, { paid: { 1: GRANDE } }, { sp: GRANDE }, { vagas: GRANDE }, { rep: GRANDE }])
+    await nega('novo', [p, evs([e1, eb, { ...jogo('enovo', 'novo'), ...x }])]);
+  await nega('bia', [p, evs([{ ...e1, n: 'Meu' }, eb], 0)]);
+  await nega('bia', [p, evs([e1, { ...eb, t: GRANDE }], 1)]);
+  await nega('bia', [p, evs([e1, { ...eb, cx: [GRANDE] }], 1)]);
+  await nega('bia', [p, evs([e1, { ...eb, paid: { 2: 'ok' } }], 1)]);
+  await pode('bia', [p, evs([e1, { ...eb, n: 'Outro', t: '20:00', cx: [HOJE], pay: 'per', val: 12.5, pix: 'a@b.c', pixn: 'Bia', pixc: 'Fortaleza' }], 1)]);
+  await pode('bia', [p, evs([e1], 1)]);
+  const outro = jogo('ebia2', 'bia'), G = comDados(g, { evs: [eb, e1, outro] }); // primeiro e último da lista
+  await pode('owner', [p, G]);
+  await pode('bia', [p, { ...comDados(g, { evs: [{ ...eb, n: 'X' }, e1, outro] }), jogoPos: 0 }]);
+  await pode('bia', [p, { ...comDados(g, { evs: [e1, outro] }), jogoPos: 0 }]);
+  await nega('bia', [p, { ...comDados(g, { evs: [outro] }), jogoPos: 0 }]);
+});
+test('presença: cada um só a própria, e pequena', async () => {
+  const { p } = await grupo(), k = `${p}/presencas/e1@${HOJE}`, vai = { s: 'vai', at: Date.now() };
+  await pode('bia', [k, { r: { 2: vai } }]);
+  await nega('bia', [k, { r: { 1: vai, 2: vai } }]);
+  await nega('bia', [k, { r: { 2: { ...vai, lixo: GRANDE } } }]);
+  await nega('bia', [k, { r: { 2: { s: GRANDE, at: 1 } } }]);
+  await pode('anon-ze', [k, { r: { 2: vai, 3: { s: 'nao', at: 1, late: true, nf: 1, pg: 1 } } }]);
+  await pode('anon-ze', [k, { r: { 2: vai } }]);
+  await nega('novo', [k, { r: { 2: vai, 4: vai } }]);
+});

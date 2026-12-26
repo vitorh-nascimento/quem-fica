@@ -52,6 +52,19 @@ Toda vez que mudar `firestore.rules`, rode o último comando de novo.
 > **Pix no jogo (sessão 3):** publicado em 13/12/2026. As regras de "sem conta" (sessão 4) vieram depois: publique de novo o arquivo atual (passo 5). O jogo ganhou os campos `pix`, `pixn` e `pixc` (chave, nome e cidade de quem recebe), aceitos em `criaJogo` e `mexeMeuJogo`.
 > "Já paguei" não precisou de regra nova: fica na presença do próprio jogador (`presencas/{jogo@data}.r[pid].pg = 1`), que ele já pode gravar. O app lê isso só como "Avisou que pagou"; quem marca "Pago" continua sendo o organizador (`e.paid`).
 
+### Testar as regras antes de publicar
+
+```bash
+npm run test:regras
+```
+
+Sobe o emulador do Firestore, tenta os ataques conhecidos e o uso normal, e desliga. Campo novo no perfil, no jogo, no lance ou na partida precisa entrar também em `firestore.rules`, senão a gravação é negada.
+
+Limites que as regras impõem:
+- Quem marca o placar só grava o dia de hoje (com folga até a manhã seguinte), um lance ou partida por vez, e não apaga partida terminada.
+- Cada um escolhe quem é na lista uma vez, e só um nome livre. Trocar é com o organizador. Em grupo com mais de 50 pessoas, só o organizador liga a conta a um nome que já está na lista.
+- Tirar alguém do grupo troca o link de convite.
+
 ## Confirmar só com o nome (sem conta Google)
 
 Quem abre o link de um jogo (`?c=...&j=...`) pode tocar em **Confirmar só com meu nome**. O app usa o login anônimo do Firebase: a pessoa ganha uma identidade sem e-mail, entra como **visitante só daquele jogo** e já toca em Vou/Não vou. O organizador vê a etiqueta **sem conta** ao lado do nome na lista do jogo.
@@ -132,7 +145,7 @@ A solução é fazer o login passar pelo próprio domínio do app:
 
 ## Testar sem projeto de verdade (emuladores)
 
-Precisa de Java 21 instalado.
+Precisa de Java instalado (o emulador do Firestore 1.23 pede o Java 25).
 
 ```bash
 npx firebase-tools emulators:start --project demo-quemfica

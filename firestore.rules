@@ -8,8 +8,11 @@ rules_version = '2';
 //   Membro comum só mexe no próprio perfil e pode se acrescentar à lista de jogadores uma vez. Quem tem o convite entra se mandar o token certo.
 //   Visitante (entrou só pra um jogo) se acrescenta à lista marcado como visitante.
 //   Qualquer membro (menos visitante) cria jogo novo; quem criou edita, cancela e exclui o próprio jogo; o resto é do organizador.
+//   Membro só escolhe quem é na lista (pid) uma vez, e só um nome que não é de outra conta. Trocar é com o organizador.
 //   Quem pega o placar ("marcador") grava só os campos da partida em andamento.
-// - grupos/{gid}/dias: lances e partidas; escreve o organizador ou quem está marcando o placar.
+// - grupos/{gid}/dias: lances e partidas. Organizador faz tudo; quem marca o placar só acrescenta no dia de hoje e não apaga partida.
+// - Todo campo que um membro grava tem formato e tamanho limitados: um texto enorme travaria o grupo (1 MB por documento).
+// Testes: npm run test:regras (tests-regras/).
 // - grupos/{gid}/presencas/{ocorrência}: organizador escreve de todos; membro só a resposta do próprio jogador.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -25,6 +28,82 @@ service cloud.firestore {
     function myPid(gid) {
       let p = grupo(gid).perfis;
       return request.auth.uid in p && p[request.auth.uid].pid != null ? string(p[request.auth.uid].pid) : '__nenhum__';
+    }
+
+    // o que a própria pessoa pode ter no perfil. Campo novo no app precisa entrar aqui
+    function texto(m, k, max) { return m.get(k, '') is string && m.get(k, '').size() <= max; }
+    function espOk(esp, k) {
+      return !(k in esp) || (esp[k].keys().hasOnly(['p', 'fx']) && texto(esp[k], 'p', 20) && esp[k].get('fx', false) is bool);
+    }
+    function perfilOk(p) {
+      return p.keys().hasOnly(['nome', 'foto', 'pid', 'semConta', 'visitante', 'jogo', 'apelido', 'esp'])
+        && texto(p, 'nome', 300) && texto(p, 'foto', 2000) && texto(p, 'apelido', 48) && texto(p, 'jogo', 40)
+        && p.get('semConta', false) is bool && p.get('visitante', false) is bool
+        && (!('esp' in p) || (p.esp.keys().hasOnly(['volei', 'futebol', 'basquete', 'futevolei'])
+          && espOk(p.esp, 'volei') && espOk(p.esp, 'futebol') && espOk(p.esp, 'basquete') && espOk(p.esp, 'futevolei')));
+    }
+    // ninguém do grupo tem esse pid. Regra não faz laço e tem limite de 1000 expressões: olha os perfis um a um,
+    // até 50 (acima disso, só o organizador liga). A lista é completada com {} pra poder ler sempre 50 posições.
+    function pidLivre(perfis, pid) {
+      let z = [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}];
+      let v = perfis.values().concat(z).concat(z).concat(z).concat(z).concat(z);
+      return perfis.size() <= 50
+        && !(pid in [v[0].get('pid', 0), v[1].get('pid', 0), v[2].get('pid', 0), v[3].get('pid', 0), v[4].get('pid', 0), v[5].get('pid', 0), v[6].get('pid', 0), v[7].get('pid', 0), v[8].get('pid', 0), v[9].get('pid', 0)])
+        && !(pid in [v[10].get('pid', 0), v[11].get('pid', 0), v[12].get('pid', 0), v[13].get('pid', 0), v[14].get('pid', 0), v[15].get('pid', 0), v[16].get('pid', 0), v[17].get('pid', 0), v[18].get('pid', 0), v[19].get('pid', 0)])
+        && !(pid in [v[20].get('pid', 0), v[21].get('pid', 0), v[22].get('pid', 0), v[23].get('pid', 0), v[24].get('pid', 0), v[25].get('pid', 0), v[26].get('pid', 0), v[27].get('pid', 0), v[28].get('pid', 0), v[29].get('pid', 0)])
+        && !(pid in [v[30].get('pid', 0), v[31].get('pid', 0), v[32].get('pid', 0), v[33].get('pid', 0), v[34].get('pid', 0), v[35].get('pid', 0), v[36].get('pid', 0), v[37].get('pid', 0), v[38].get('pid', 0), v[39].get('pid', 0)])
+        && !(pid in [v[40].get('pid', 0), v[41].get('pid', 0), v[42].get('pid', 0), v[43].get('pid', 0), v[44].get('pid', 0), v[45].get('pid', 0), v[46].get('pid', 0), v[47].get('pid', 0), v[48].get('pid', 0), v[49].get('pid', 0)]);
+    }
+    // pid igual ao que já era, ou a primeira escolha: um número que já existe e não é de outra conta
+    function pidOk(novo) {
+      let velho = resource.data.perfis.get([request.auth.uid, 'pid'], null);
+      return novo == velho
+        || (velho == null && novo is int && novo > 0 && novo < resource.data.dados.nid
+          && pidLivre(resource.data.perfis, novo));
+    }
+
+    // quem está ou esteve na partida em andamento
+    function naPartida(d) { return d.get('A', []).concat(d.get('B', [])).concat(d.get('Q', [])); }
+    // campos da partida em andamento: só números, e só gente que já estava nela ou foi marcada presente
+    function partidaAtualOk() {
+      let d = request.resource.data.dados;
+      let velho = resource.data.dados;
+      return naPartida(d).size() <= 200
+        && naPartida(d).hasOnly(naPartida(velho).concat(velho.get('present', [])))
+        && d.st.keys().hasOnly(['a', 'b']) && d.st.a is int && d.st.b is int
+        && d.m is int
+        && d.clk.keys().hasOnly(['left', 'run', 'at']) && d.clk.left is number && d.clk.run is bool && d.clk.at is number;
+    }
+    // o dia (AAAA-MM-DD) é hoje. A folga cobre o fuso e a partida que passa da meia-noite
+    function ehHoje(dia) {
+      return dia.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.time > timestamp.date(int(dia[0:4]), int(dia[5:7]), int(dia[8:10])) - duration.value(14, 'h')
+        && request.time < timestamp.date(int(dia[0:4]), int(dia[5:7]), int(dia[8:10])) + duration.value(36, 'h');
+    }
+    function hora(t) { return t is string && t.matches('^([0-9]{2}:[0-9]{2})?$'); }
+    function lanceOk(e, dia) {
+      return e.keys().hasOnly(['id', 'm', 'sp', 'd', 'side', 'k', 'v', 'sc', 'pid', 't', 'jg'])
+        && e.d == dia && hora(e.t) && e.id is int && e.m is int && e.v is int && e.sc is int
+        && e.k is string && e.k.matches('^[a-z0-9]{1,12}$') && texto(e, 'sp', 20) && texto(e, 'jg', 40)
+        && e.get('side', null) in ['a', 'b', null] && (e.get('pid', null) == null || e.pid is int);
+    }
+    function partidaOk(h, dia, gente) {
+      return h.keys().hasOnly(['m', 'sp', 'a', 'b', 'sa', 'sb', 'w', 'q', 'd', 't', 'u', 'jg'])
+        && h.d == dia && hora(h.t) && h.m is int && h.sa is int && h.sb is int && h.w in ['a', 'b']
+        && h.get('u', '') in ['', 'set'] && texto(h, 'sp', 20) && texto(h, 'jg', 40)
+        && h.a.concat(h.b).concat(h.get('q', [])).size() <= 200
+        && h.a.concat(h.b).concat(h.get('q', [])).hasOnly(gente);
+    }
+    // quem marca o placar grava um lance ou partida por vez; lance pode sair (desfazer), partida terminada não
+    function diaOk(gid, dia, velho) {
+      let novo = request.resource.data;
+      let d = grupo(gid).dados;
+      let ev = novo.ev.removeAll(velho.ev);
+      let h = novo.h.removeAll(velho.h);
+      return novo.keys().hasOnly(['ev', 'h'])
+        && ev.size() <= 1 && novo.ev.size() <= velho.ev.size() + 1 && (ev.size() == 0 || lanceOk(ev[0], dia))
+        && h.size() <= 1 && novo.h.size() <= velho.h.size() + 1 && novo.h.hasAll(velho.h)
+        && (h.size() == 0 || partidaOk(h[0], dia, naPartida(d).concat(d.get('present', []))));
     }
 
     // quem ainda não é ninguém na lista se acrescenta no fim, com nível padrão e sem vantagem
@@ -59,6 +138,13 @@ service cloud.firestore {
         && e.get('pixc', '') is string && e.get('pixc', '').size() <= 15;
     }
 
+    // campos do jogo que não são texto livre: o app põe direto na tela
+    function jogoOk(e) {
+      return e.id is string && e.id.matches('^[A-Za-z0-9_-]{1,40}$')
+        && hora(e.t) && hora(e.f) && texto(e, 'date', 10) && texto(e, 'sp', 20) && e.pay in ['free', 'per', 'mensal'] && e.rep is bool
+        && e.dow is int && e.vagas is int && e.min is int && e.prazo is int && e.val is number && e.mval is number;
+    }
+
     // qualquer pessoa do grupo (menos visitante) cria um jogo novo, no fim da lista e marcado como dela
     function criaJogo() {
       let antes = resource.data.dados;
@@ -73,12 +159,15 @@ service cloud.firestore {
         && depois.evs == velhos.concat([novo])
         && novo.by == eu
         && novo.keys().hasOnly(['id', 'n', 'sp', 'rep', 'dow', 'date', 't', 'f', 'loc', 'addr', 'vagas', 'pay', 'val', 'mval', 'prazo', 'min', 'paid', 'by', 'pix', 'pixn', 'pixc'])
-        && pixOk(novo)
-        && novo.id is string && novo.id.size() <= 40
+        && pixOk(novo) && jogoOk(novo) && novo.paid == {}
         && novo.n is string && novo.n.size() <= 40
         && novo.loc is string && novo.loc.size() <= 48
         && novo.addr is string && novo.addr.size() <= 100;
     }
+
+    // pedaço da lista antes e depois da posição i (fatia vazia dá erro nas regras, por isso o [])
+    function antesDe(l, i) { return i == 0 ? [] : l[0:i]; }
+    function depoisDe(l, i) { return i + 1 == l.size() ? [] : l[i + 1:l.size()]; }
 
     // quem criou o jogo (sem ser organizador) edita, cancela ou exclui só o próprio jogo.
     // O app manda em jogoPos a posição do jogo na lista (regra não faz laço): o resto da lista fica igual.
@@ -94,18 +183,19 @@ service cloud.firestore {
         && antes[i].get('by', '') == eu
         && (
           // excluir: some só esse
-          depois == antes[0:i].concat(antes[i + 1:antes.size()])
+          depois == antesDe(antes, i).concat(depoisDe(antes, i))
           // editar ou cancelar: mesmo lugar, mesmo id, continua dele
           || (depois.size() == antes.size()
-            && depois == antes[0:i].concat([depois[i]]).concat(antes[i + 1:antes.size()])
+            && depois == antesDe(antes, i).concat([depois[i]]).concat(depoisDe(antes, i))
             && depois[i].id == antes[i].id
             && depois[i].by == eu
             && depois[i].keys().hasOnly(['id', 'n', 'sp', 'rep', 'dow', 'date', 't', 'f', 'loc', 'addr', 'vagas', 'pay', 'val', 'mval', 'prazo', 'min', 'paid', 'by', 'cx', 'pix', 'pixn', 'pixc'])
-            && pixOk(depois[i])
+            && pixOk(depois[i]) && jogoOk(depois[i])
+            && depois[i].get('paid', {}) == antes[i].get('paid', {}) // quem confirma pagamento é o organizador
             && depois[i].n is string && depois[i].n.size() <= 40
             && depois[i].loc is string && depois[i].loc.size() <= 48
             && depois[i].addr is string && depois[i].addr.size() <= 100
-            && (!('cx' in depois[i]) || (depois[i].cx is list && depois[i].cx.size() <= 60)))
+            && (!('cx' in depois[i]) || (depois[i].cx is list && depois[i].cx.size() <= 60 && depois[i].cx.join('').size() <= 600)))
         );
     }
     // apagar presenças de um jogo: no mesmo envio que mexe no jogo (jogoPos aponta pra ele) e o jogo é de quem apaga
@@ -124,7 +214,8 @@ service cloud.firestore {
     match /convites/{token} {
       allow get: if true; // só nome e id do grupo; o token é o segredo
       allow list: if false;
-      allow create, update: if isAdmin(request.resource.data.gid);
+      allow create: if isAdmin(request.resource.data.gid);
+      allow update: if isAdmin(resource.data.gid) && request.resource.data.gid == resource.data.gid;
       allow delete: if isAdmin(resource.data.gid);
     }
 
@@ -143,13 +234,15 @@ service cloud.firestore {
           && request.resource.data.dono == resource.data.dono
           && resource.data.dono in request.resource.data.admins
           && resource.data.dono in request.resource.data.membros)
-        // membro: só o próprio perfil, sem se promover (e visitante não se vira de galera sozinho)
+        // membro: só o próprio perfil, sem se promover nem virar outra pessoa (e visitante não se vira de galera sozinho)
         || (request.auth.uid in resource.data.membros
           && !(request.auth.uid in resource.data.perfis
                && resource.data.perfis[request.auth.uid].get('visitante', false) == true
                && request.resource.data.perfis[request.auth.uid].get('visitante', false) != true)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['perfis'])
-          && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
+          && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid])
+          && perfilOk(request.resource.data.perfis[request.auth.uid])
+          && pidOk(request.resource.data.perfis[request.auth.uid].get('pid', null)))
         // membro se acrescentando à lista de jogadores
         || entraNaLista()
         // membro criando um jogo novo
@@ -159,16 +252,19 @@ service cloud.firestore {
         // membro pegando o placar pra marcar
         || (request.auth.uid in resource.data.membros
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marcador', 'marcadorEm'])
-          && request.resource.data.marcador == request.auth.uid)
+          && request.resource.data.marcador == request.auth.uid
+          && request.resource.data.marcadorEm is int)
         // quem está marcando o placar mexe só nos campos da partida
         || (request.auth.uid in resource.data.membros
           && resource.data.get('marcador', null) == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dados'])
-          && request.resource.data.dados.diff(resource.data.dados).affectedKeys().hasOnly(['A', 'B', 'Q', 'st', 'm', 'clk']))
+          && request.resource.data.dados.diff(resource.data.dados).affectedKeys().hasOnly(['A', 'B', 'Q', 'st', 'm', 'clk'])
+          && partidaAtualOk())
         // membro saindo do grupo
         || (request.auth.uid in resource.data.membros && request.auth.uid != resource.data.dono
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'perfis'])
           && request.resource.data.membros == resource.data.membros.removeAll([request.auth.uid])
+          && !(request.auth.uid in request.resource.data.perfis)
           && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
         // entrando com o convite
         || (!(request.auth.uid in resource.data.membros)
@@ -176,6 +272,8 @@ service cloud.firestore {
           && request.resource.data.ultimoConvite == resource.data.convite
           && (!anon() || request.resource.data.perfis[request.auth.uid].get('visitante', false) == true)
           && request.resource.data.membros == resource.data.membros.concat([request.auth.uid])
+          && perfilOk(request.resource.data.perfis[request.auth.uid])
+          && request.resource.data.perfis[request.auth.uid].get('pid', null) == null
           && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))
       );
 
@@ -183,19 +281,30 @@ service cloud.firestore {
 
       match /dias/{dia} {
         allow read: if isMember(gid);
-        allow write: if isAdmin(gid) || isMarcador(gid);
+        allow write: if isAdmin(gid);
+        allow create: if isMarcador(gid) && ehHoje(dia) && diaOk(gid, dia, { 'ev': [], 'h': [] });
+        allow update: if isMarcador(gid) && ehHoje(dia) && diaOk(gid, dia, resource.data);
       }
 
       match /presencas/{ocorrencia} {
+        // a resposta de cada um: vai/nao, horário e as marcas de falta e de pagamento
+        function respostaOk(pid) {
+          let r = request.resource.data.r;
+          return !(pid in r) || (r[pid].keys().hasOnly(['s', 'at', 'late', 'nf', 'pg'])
+            && texto(r[pid], 's', 5) && r[pid].get('at', 0) is number
+            && r[pid].get('late', true) is bool && r[pid].get('nf', 1) is int && r[pid].get('pg', 1) is int);
+        }
         allow read: if isMember(gid);
         allow write: if isAdmin(gid);
         allow delete: if presDoMeuJogo(gid, ocorrencia);
         allow create: if isMember(gid)
           && request.resource.data.keys().hasOnly(['r'])
-          && request.resource.data.r.keys().hasOnly([myPid(gid)]);
+          && request.resource.data.r.keys().hasOnly([myPid(gid)])
+          && respostaOk(myPid(gid));
         allow update: if isMember(gid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['r'])
-          && request.resource.data.r.diff(resource.data.r).affectedKeys().hasOnly([myPid(gid)]);
+          && request.resource.data.r.diff(resource.data.r).affectedKeys().hasOnly([myPid(gid)])
+          && respostaOk(myPid(gid));
       }
     }
   }

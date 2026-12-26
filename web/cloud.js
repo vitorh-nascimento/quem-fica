@@ -209,14 +209,17 @@ async function boot() {
   /* só organizador */
   C.linkPid = (uid, pid) => updateDoc(doc(db, 'grupos', C.gid), { [`perfis.${uid}.pid`]: pid });
   C.setAdmin = (uid, on) => updateDoc(doc(db, 'grupos', C.gid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) });
-  C.removeMember = uid => updateDoc(doc(db, 'grupos', C.gid), { membros: arrayRemove(uid), admins: arrayRemove(uid), [`perfis.${uid}`]: deleteField() });
+  /* tira a pessoa e troca o convite no mesmo envio: com o link antigo ela voltaria */
+  C.removeMember = uid => trocaConvite({ membros: arrayRemove(uid), admins: arrayRemove(uid), [`perfis.${uid}`]: deleteField() });
   C.rename = nome => updateDoc(doc(db, 'grupos', C.gid), { nome }).then(() => setDoc(doc(db, 'convites', C.group.convite), { gid: C.gid, nome }));
-  C.newInvite = async () => {
-    const old = C.group.convite, convite = rnd();
-    await updateDoc(doc(db, 'grupos', C.gid), { convite });
-    await setDoc(doc(db, 'convites', convite), { gid: C.gid, nome: C.group.nome });
+  C.newInvite = () => trocaConvite({});
+  async function trocaConvite(mais) {
+    const old = C.group.convite, convite = rnd(), b = writeBatch(db);
+    b.update(doc(db, 'grupos', C.gid), { ...mais, convite });
+    b.set(doc(db, 'convites', convite), { gid: C.gid, nome: C.group.nome });
+    await b.commit();
     await deleteDoc(doc(db, 'convites', old)).catch(() => {});
-  };
+  }
   C.leave = async () => {
     const uid = C.user.uid, gid = C.gid;
     stop(); // para de escutar antes de sair, senão a perda de acesso vira aviso de erro

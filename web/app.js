@@ -193,7 +193,7 @@ window.addEventListener('qfcloud',ev=>{
     if(inGroup)useDevice();else localStorage.removeItem('quemfica.grupo');
     if(C.status==='noGroup')invited=false;
   }
-  if(C.error&&(ready()||!gated())){S.toast=C.error;C.error=''}
+  if(C.error&&(ready()||!gated())){S.toast=esc(C.error);C.error=''}
   const f=document.activeElement;
   if(t==='data'&&f&&$('view').contains(f)&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))viewDirty=true;else render();
   if(t==='data'&&sheetRefresh)sheetRefresh();
@@ -393,7 +393,7 @@ function vJogo(){
   <h2>Em quadra</h2>
   <div class="court">${team('a')}${team('b')}</div>
   ${cur.length?`<h2>Lances <small><button class="btn sm" data-act="undo">Desfazer último</button></small></h2>
-  <ul class="list feed">${cur.slice(-4).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${statN(e.k)}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${e.t}</span></li>`).join('')}</ul>`:''}`;
+  <ul class="list feed">${cur.slice(-4).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${esc(statN(e.k))}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${esc(e.t)}</span></li>`).join('')}</ul>`:''}`;
 }
 function vTimes(){
   const N=S.per,today_=S.h.filter(h=>h.d===today()&&h.sp===S.sp),n=S.present.length,cabe=Math.floor(n/2),sizes=[...new Set([2,3,4,5,6,N])].sort((a,b)=>a-b);
@@ -406,7 +406,7 @@ function vTimes(){
   ${S.Q.length?`<h2>Fila <small>${S.Q.length} esperando</small></h2><ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}</span></li>`).join('')}</ul>`:''}
   ${today_.length?`<h2>Partidas de hoje <small>${today_.length}</small></h2>
   <p class="explain">Errou o resultado? Toque na partida pra corrigir.</p>
-  <ul class="list feed hist">${today_.map((h,i)=>`<li><button data-act="hed:${S.h.indexOf(h)}"><span>${today_.length-i}. ${h.t?`<small class="hora">${h.t}</small> `:''}<span class="tag a">${SIDE.a}</span> ${placar(h.sa,h.sb,h.u)||'×'} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]} <em aria-hidden="true">✎</em></span></button></li>`).join('')}</ul>`:''}`;
+  <ul class="list feed hist">${today_.map((h,i)=>`<li><button data-act="hed:${S.h.indexOf(h)}"><span>${today_.length-i}. ${h.t?`<small class="hora">${esc(h.t)}</small> `:''}<span class="tag a">${SIDE.a}</span> ${placar(h.sa,h.sb,h.u)||'×'} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]} <em aria-hidden="true">✎</em></span></button></li>`).join('')}</ul>`:''}`;
 }
 const GICON='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>';
 const first=n=>esc(String(n||'').split(' ')[0]);
@@ -494,7 +494,7 @@ function removeButton(id){
 }
 function openKick(uid){
   const m=QF().group.perfis[uid]||{},pid=m.pid&&S.players.some(p=>p.id===m.pid)?m.pid:0;
-  openSheet('Tirar do grupo',`<h3>Tirar ${esc(nomeDe(m))}?</h3><p>Essa pessoa deixa de ver os jogos do grupo. Ela só volta se abrir o link de convite de novo.</p>
+  openSheet('Tirar do grupo',`<h3>Tirar ${esc(nomeDe(m))}?</h3><p>Essa pessoa deixa de ver os jogos do grupo. O link de convite muda, e o antigo para de funcionar.</p>
   ${pid?`<button class="btn dark" style="width:100%" data-act="kickok:${uid}:1">Tirar do grupo e da lista de jogadores</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="kickok:${uid}:0">Tirar só do grupo (o nome fica na lista)</button>`:`<button class="btn dark" style="width:100%" data-act="kickok:${uid}:0">Tirar do grupo</button>`}
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancelar</button>`);
@@ -574,7 +574,7 @@ function grupoPartidas(){
   if(!S.h.length)return'<p class="empty">As partidas aparecem aqui depois da primeira finalizada.</p>';
   const dias=new Map();hs.forEach(h=>{const k=h.d+'|'+(h.jg||h.sp);dias.set(k,[...(dias.get(k)||[]),h])});
   const rep_=h=>S.h.some(x=>x!==h&&mesma(x,h)),
-  linha=h=>`<li><p>${h.t?`<span class="hora">${h.t}</span>`:''}<span class="tag a">${SIDE.a}</span> <b>${placar(h.sa,h.sb,h.u)||'×'}</b> <span class="tag b">${SIDE.b}</span><em>${histP?(lado(h,histP)===h.w?'Venceu':'Perdeu'):'venceu '+SIDE[h.w]}</em></p>${rep_(h)?`<p class="dup">⚠ Parece repetida: igual a outra partida.${member()?'':' Toque em Editar e apague uma.'}</p>`:''}<small>${SIDE.a}: ${names(h.a)}<br>${SIDE.b}: ${names(h.b)}</small><button class="btn sm adm" data-act="hed:${S.h.indexOf(h)}">Editar ou apagar</button></li>`;
+  linha=h=>`<li><p>${h.t?`<span class="hora">${esc(h.t)}</span>`:''}<span class="tag a">${SIDE.a}</span> <b>${placar(h.sa,h.sb,h.u)||'×'}</b> <span class="tag b">${SIDE.b}</span><em>${histP?(lado(h,histP)===h.w?'Venceu':'Perdeu'):'venceu '+SIDE[h.w]}</em></p>${rep_(h)?`<p class="dup">⚠ Parece repetida: igual a outra partida.${member()?'':' Toque em Editar e apague uma.'}</p>`:''}<small>${SIDE.a}: ${names(h.a)}<br>${SIDE.b}: ${names(h.b)}</small><button class="btn sm adm" data-act="hed:${S.h.indexOf(h)}">Editar ou apagar</button></li>`;
   return`<div class="thead"><label for="histp">Ver de</label><select id="histp"><option value="0">Todo o grupo</option>${gente.map(p=>`<option value="${p.id}" ${p.id===histP?'selected':''}>${esc(p.n)}${p.id===meu?' (você)':''}</option>`).join('')}</select></div>
   <p class="explain">${histP?`${hs.length} partida${hs.length===1?'':'s'} · ${v} vitória${v===1?'':'s'} · ${hs.length-v} derrota${hs.length-v===1?'':'s'}`:`${hs.length} partida${hs.length===1?'':'s'}`}</p>
   ${[...dias.values()].map((l,i)=>{const h=l[0],d=new Date(h.d+'T12:00'),e=h.jg&&evById(h.jg);return`<details class="more"${i?'':' open'}><summary>${cap(DOW[d.getDay()])}, ${dmy(d)} · ${esc(e?e.n:SP[h.sp].n)} <small>${l.length}</small></summary><ul class="list partidas">${l.map(linha).join('')}</ul></details>`}).join('')}`;
@@ -584,7 +584,7 @@ function grupoAjustes(){
   if(ready()){const C=QF(),adm=C.isAdmin();
     return`${C.myPid()?nav('meu','Meu perfil','Sua posição em cada esporte'):''}
     ${nav('nick','Meu apelido','Como você aparece no grupo')}
-    ${nav('pickme','Quem sou eu','Qual nome da lista é você')}
+    ${adm||!C.myPid()?nav('pickme','Quem sou eu','Qual nome da lista é você'):''}
     ${nav('grps','Meus grupos','Trocar ou criar outro')}
     ${adm?nav('newinv','Trocar link de convite','O link antigo para de funcionar')+nav('backup','Salvar backup','Baixa um arquivo com tudo')+nav('zerar','Zerar faltas e ranking','Começar a contagem de novo'):''}
     ${C.isOwner()?'':nav('leave','Sair do grupo','')}
@@ -856,7 +856,7 @@ function openHist(){
   <p style="margin-bottom:6px"><b>Placar</b> <small>(em ${unit}; deixe 0 × 0 se não anotou)</small></p>
   ${row('a')}${row('b')}
   <p style="margin:12px 0 6px"><b>Horário</b> <small>(quando terminou)</small></p>
-  <input id="hs-t" type="time" value="${hd.t||''}" aria-label="Horário da partida" style="width:100%">
+  <input id="hs-t" type="time" value="${esc(hd.t||'')}" aria-label="Horário da partida" style="width:100%">
   <div class="grid2" style="margin-top:12px"><button class="btn" data-act="close">Cancelar</button><button class="btn dark" id="hs-ok" data-act="hok"></button></div>
   <button class="btn" style="width:100%;margin-top:8px" data-act="hapaga">Apagar esta partida</button>`);
   histLabel();
@@ -1129,7 +1129,7 @@ document.addEventListener('click',ev=>{
     case'newinv':openConfirm('Trocar o link de convite?','O link antigo para de funcionar. Quem já está no grupo continua.','newinvok','Trocar');return;
     case'newinvok':closeSheet();QF().newInvite().then(()=>{S.toast='Link novo criado. Mande de novo no grupo.';render()});return;
     case'pickme':openPickMe();return;
-    case'pickpid':closeSheet();QF().pickPid(+x).then(()=>{S.toast=`Pronto: você é ${P(+x).n} na lista.`;render()});return;
+    case'pickpid':closeSheet();QF().pickPid(+x).then(()=>{S.toast=`Pronto: você é ${nm(+x)} na lista.`;render()}).catch(e=>{console.error(e);S.toast='Não deu pra ligar você a esse nome. Peça pra quem organiza.';render()});return;
     case'addme':{closeSheet();const C=QF();
       if(!C.isAdmin()){joinList();return}
       const nid=S.nid++;S.players.push({id:nid,n:C.user.nome.slice(0,24),l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0});save();C.pickPid(nid);S.toast='Você entrou na lista de jogadores.';break}
@@ -1139,8 +1139,7 @@ document.addEventListener('click',ev=>{
     case'kick':openKick(x);return;
     case'kickok':{closeSheet();const m=QF().group.perfis[x]||{},nome=esc(nomeDe(m));
       if(y==='1'&&m.pid){delPlayer(m.pid);save()}
-      S.toast=`${nome} saiu do grupo.`;render();
-      QF().removeMember(x).catch(e=>{console.error(e);S.toast='Não deu pra tirar do grupo. Confira a internet e tente de novo.';render()});return}
+      QF().removeMember(x).then(()=>{S.toast=`${nome} saiu do grupo. O link de convite mudou: mande o novo pra quem ainda vai entrar.`;render()}).catch(e=>{console.error(e);S.toast='Não deu pra tirar do grupo. Confira a internet e tente de novo.';render()});return}
     case'delp':openConfirm('Tirar da lista?',`${nm(+x)} sai da lista, dos times e das presenças. O histórico das partidas continua.`,'delpok:'+x,'Tirar');return;
     case'delpok':{closeSheet();const id=+x,nome=nm(id);const u=ownerOfPid(id);if(u&&u===QF().user.uid)QF().pickPid(null);delPlayer(id);S.toast=`${nome} saiu da lista.`;break}
     case'me':{const e=evById(x),pid=QF().myPid();if(!e||!pid)break;if(isCx(e)){S.toast='Esse jogo foi cancelado.';break}derive(e);const cur=markState(e,pid);
@@ -1351,6 +1350,17 @@ function start(){
   const dt=new Date();$('day').textContent=cap(DOW[dt.getDay()])+', '+dt.getDate()+' de '+MES[dt.getMonth()];
   render();
 }
+/* Outra pessoa do grupo pode ter gravado qualquer coisa nestes campos, e eles vão pra dentro do HTML:
+   número só fica se for número, horário só no formato 00:00, id sem símbolo. Vale pra nuvem, aparelho e backup. */
+function limpa(){
+  const num=v=>+v||0,hora=t=>typeof t==='string'&&/^\d{2}:\d{2}$/.test(t)?t:'',ids=l=>Array.isArray(l)?l.filter(Number.isInteger):[];
+  const c=S.clk||{},st=S.st||{};
+  S.m=num(S.m);S.st={a:num(st.a),b:num(st.b)};S.clk={left:num(c.left),run:!!c.run,at:num(c.at)};
+  ['A','B','Q'].forEach(k=>S[k]=ids(S[k]));
+  (S.h||[]).forEach(h=>{h.a=ids(h.a);h.b=ids(h.b);['m','sa','sb'].forEach(k=>{if(k in h)h[k]=num(h[k])});if('t' in h)h.t=hora(h.t)});
+  (S.ev||[]).forEach(e=>{e.v=num(e.v);if(e.side!=='a'&&e.side!=='b')e.side=null;if(!Number.isInteger(e.pid))e.pid=null;e.t=hora(e.t)});
+  S.evs.forEach(e=>{e.id=String(e.id).replace(/[^\w-]/g,'');['vagas','min'].forEach(k=>e[k]=num(e[k]));['t','f'].forEach(k=>e[k]=hora(e[k])||'00:00')});
+}
 function migrate(){
   S.toast='';
   if(!S.evs){S.evs=[];S.evOpen=null}
@@ -1360,7 +1370,7 @@ function migrate(){
   if(!S.dur)S.dur={volei:0,futebol:10,basquete:0,futevolei:0};if(!S.by2)S.by2={volei:true,futebol:false,basquete:false,futevolei:true};if(!S.house)S.house={};
   S.players.forEach(p=>{if(p.furos===undefined){p.furos=0;p.mok=true}});
   if(!S.pres){S.pres={};const t=Date.now()-1e6;S.evs.forEach(e=>{const r={};let i=0;(e.conf||[]).concat(e.wait||[]).forEach(id=>{r[id]={s:'vai',at:t+i++}});(e.no||[]).forEach(id=>{r[id]={s:'nao',at:t+i++}});if(i)S.pres[occ(e)]=r;delete e.conf;delete e.wait;delete e.no})}
-  S.evs.forEach(derive);
+  limpa();S.evs.forEach(derive);
 }
 /* Voltar do Android e do navegador: fecha o modal, sai do jogo aberto, volta pra Agenda; na Agenda deixa sair. */
 history.replaceState({qf:0},'');history.pushState({qf:1},'');
