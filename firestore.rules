@@ -81,16 +81,18 @@ service cloud.firestore {
         && request.time < timestamp.date(int(dia[0:4]), int(dia[5:7]), int(dia[8:10])) + duration.value(36, 'h');
     }
     function hora(t) { return t is string && t.matches('^([0-9]{2}:[0-9]{2})?$'); }
+    // só os esportes que o app conhece (SP em web/app.js): um desconhecido deixava a tela do grupo vazia
+    function esporteOk(x) { return x.sp in ['volei', 'futebol', 'basquete', 'futevolei']; }
     function lanceOk(e, dia) {
       return e.keys().hasOnly(['id', 'm', 'sp', 'd', 'side', 'k', 'v', 'sc', 'pid', 't', 'jg'])
         && e.d == dia && hora(e.t) && e.id is int && e.m is int && e.v is int && e.sc is int
-        && e.k is string && e.k.matches('^[a-z0-9]{1,12}$') && texto(e, 'sp', 20) && texto(e, 'jg', 40)
+        && e.k is string && e.k.matches('^[a-z0-9]{1,12}$') && esporteOk(e) && texto(e, 'jg', 40)
         && e.get('side', null) in ['a', 'b', null] && (e.get('pid', null) == null || e.pid is int);
     }
     function partidaOk(h, dia, gente) {
       return h.keys().hasOnly(['m', 'sp', 'a', 'b', 'sa', 'sb', 'w', 'q', 'd', 't', 'u', 'jg'])
         && h.d == dia && hora(h.t) && h.m is int && h.sa is int && h.sb is int && h.w in ['a', 'b']
-        && h.get('u', '') in ['', 'set'] && texto(h, 'sp', 20) && texto(h, 'jg', 40)
+        && h.get('u', '') in ['', 'set'] && esporteOk(h) && texto(h, 'jg', 40)
         && h.a.concat(h.b).concat(h.get('q', [])).size() <= 200
         && h.a.concat(h.b).concat(h.get('q', [])).hasOnly(gente);
     }
@@ -141,7 +143,7 @@ service cloud.firestore {
     // campos do jogo que não são texto livre: o app põe direto na tela
     function jogoOk(e) {
       return e.id is string && e.id.matches('^[A-Za-z0-9_-]{1,40}$')
-        && hora(e.t) && hora(e.f) && texto(e, 'date', 10) && texto(e, 'sp', 20) && e.pay in ['free', 'per', 'mensal'] && e.rep is bool
+        && hora(e.t) && hora(e.f) && texto(e, 'date', 10) && esporteOk(e) && e.pay in ['free', 'per', 'mensal'] && e.rep is bool
         && e.dow is int && e.vagas is int && e.min is int && e.prazo is int && e.val is number && e.mval is number;
     }
 

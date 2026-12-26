@@ -76,9 +76,9 @@ test('dias: quem marca o placar não apaga nem mexe no histórico', async () => 
 });
 test('dias: só entra partida e lance no formato certo', async () => {
   const { dias } = await grupo(), d = `${dias}/${HOJE}`, x = '"><img src=x>';
-  for (const h of [partida(2, { t: x }), partida(2, { t: GRANDE }), partida(2, { sa: x }), partida(2, { u: x }), partida(2, { w: x }), partida(2, { a: [x] }), partida(2, { d: dia(-7) }), partida(2, { lixo: 1 }), x])
+  for (const h of [partida(2, { t: x }), partida(2, { t: GRANDE }), partida(2, { sa: x }), partida(2, { u: x }), partida(2, { w: x }), partida(2, { a: [x] }), partida(2, { d: dia(-7) }), partida(2, { lixo: 1 }), partida(2, { sp: 'xadrez' }), x])
     await nega('anon-ze', [d, { ev: [], h: [h] }]);
-  for (const e of [lance(1, { t: x }), lance(1, { k: x }), lance(1, { side: x }), lance(1, { v: x }), lance(1, { pid: x }), lance(1, { lixo: 1 }), x])
+  for (const e of [lance(1, { t: x }), lance(1, { k: x }), lance(1, { side: x }), lance(1, { v: x }), lance(1, { pid: x }), lance(1, { lixo: 1 }), lance(1, { sp: 'xadrez' }), x])
     await nega('anon-ze', [d, { ev: [e], h: [] }]);
   await nega('anon-ze', [d, { ev: [], h: [], lixo: GRANDE }]);
 });
@@ -168,12 +168,17 @@ test('entrar e sair do grupo', async () => {
 test('jogo: membro cria e mexe só no próprio, com campos limitados', async () => {
   const { g, p } = await grupo(), [e1, eb] = g.dados.evs, evs = (l, jogoPos) => ({ ...comDados(g, { evs: l }), ...(jogoPos === undefined ? {} : { jogoPos }) });
   await pode('novo', [p, evs([e1, eb, jogo('enovo', 'novo')])]);
+  for (const sp of ['futebol', 'basquete', 'futevolei']) {
+    await pode('owner', [p, g]);
+    await pode('novo', [p, evs([e1, eb, { ...jogo('enovo', 'novo'), sp }])]);
+  }
   await pode('owner', [p, g]);
   await nega('anon-ze', [p, evs([e1, eb, jogo('ez', 'anon-ze')])]);
-  for (const x of [{ id: 'e"><img>' }, { t: GRANDE }, { f: '"><img>' }, { min: '"><img>' }, { date: GRANDE }, { paid: { 1: GRANDE } }, { sp: GRANDE }, { vagas: GRANDE }, { rep: GRANDE }])
+  for (const x of [{ id: 'e"><img>' }, { t: GRANDE }, { f: '"><img>' }, { min: '"><img>' }, { date: GRANDE }, { paid: { 1: GRANDE } }, { sp: GRANDE }, { sp: 'xadrez' }, { vagas: GRANDE }, { rep: GRANDE }])
     await nega('novo', [p, evs([e1, eb, { ...jogo('enovo', 'novo'), ...x }])]);
   await nega('bia', [p, evs([{ ...e1, n: 'Meu' }, eb], 0)]);
   await nega('bia', [p, evs([e1, { ...eb, t: GRANDE }], 1)]);
+  await nega('bia', [p, evs([e1, { ...eb, sp: 'xadrez' }], 1)]);
   await nega('bia', [p, evs([e1, { ...eb, cx: [GRANDE] }], 1)]);
   await nega('bia', [p, evs([e1, { ...eb, paid: { 2: 'ok' } }], 1)]);
   await pode('bia', [p, evs([e1, { ...eb, n: 'Outro', t: '20:00', cx: [HOJE], pay: 'per', val: 12.5, pix: 'a@b.c', pixn: 'Bia', pixc: 'Fortaleza' }], 1)]);
