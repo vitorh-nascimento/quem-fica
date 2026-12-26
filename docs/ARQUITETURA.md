@@ -125,7 +125,7 @@ sem internet, ou se a rede demorar mais de 3 s, vêm do cache. Fontes e ícones 
 ## Testes
 
 Automatizados com Playwright, no modo sem conta (dados no `localStorage`). O teste troca o `firebase-config.js` por `null`,
-então nunca fala com o Firebase de verdade. Sobe sozinho o `python -m http.server 5173 --directory web`.
+então nunca fala com o Firebase de verdade. Sobe sozinho o `node tests/servidor.mjs`.
 
 - Primeira vez: `npm install` e `npx playwright install chromium`.
 - Rodar: `npm test`. Um teste só: `npx playwright test -g "placar"`.
