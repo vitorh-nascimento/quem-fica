@@ -144,6 +144,41 @@ A solução é fazer o login passar pelo próprio domínio do app:
 2. Entre com o Google, crie o grupo (dá pra levar os dados que já estão no aparelho) e copie o link de convite.
 3. Abra o link em outro celular, entre com outra conta e toque em **Vou** num jogo. Deve aparecer na hora no primeiro celular.
 
+## 8. Limitar a chave
+
+A chave em `web/firebase-config.js` é pública, mas deve funcionar só nos endereços do app.
+
+**Primeiro, veja como está** (só lê, não abre o banco):
+
+```bash
+npm run test:chave
+```
+
+Se terminar com "A chave só aceita os endereços do app", não precisa mudar nada. Foi o resultado em 26/12/2026.
+
+**Para limitar:**
+
+1. Abra https://console.cloud.google.com/apis/credentials?project=quem-fica e clique na chave que começa com `AIzaSyCM` (costuma se chamar "Browser key"). Tire um print da tela antes de mudar.
+2. Em **Restrições do aplicativo**, escolha **Sites** e adicione, um por um:
+   - `https://quem-fica-mu.vercel.app` e `https://quem-fica-mu.vercel.app/*` (o app; o login também passa por ele)
+   - `https://quem-fica.firebaseapp.com` e `https://quem-fica.firebaseapp.com/*` (endereço de login do Firebase, de reserva)
+   - `http://localhost:5173` e `http://localhost:5173/*` (testes no computador)
+3. Em **Restrições de API**, escolha **Restringir chave** e deixe marcadas pelo menos estas três. Se já houver outras na lista, pode deixar.
+   - **Identity Toolkit API** e **Token Service API** (login)
+   - **Google Cloud Firestore API** (dados do grupo)
+4. Clique em **Salvar** e espere 5 minutos.
+
+**Para testar depois:** rode `npm run test:chave` de novo e, no app, saia da conta e confira:
+
+1. Entrar com o Google.
+2. Abrir um link de convite.
+3. Em uma janela anônima, abrir o link de um jogo e entrar só com o nome.
+4. Marcar um lance no placar e ver aparecer em outro aparelho.
+
+**Para desfazer:** na mesma tela, escolha **Nenhum** em Restrições do aplicativo, volte as APIs como estavam no print e clique em **Salvar**.
+
+Com a chave limitada, o login não funciona nas prévias da Vercel nem abrindo pelo IP do computador. Se o app ganhar domínio próprio, adicione o endereço novo aqui antes de trocar. Ao ligar os avisos no celular, marque também **Firebase Installations API** e **FCM Registration API**.
+
 ## Testar sem projeto de verdade (emuladores)
 
 Precisa de Java instalado (o emulador do Firestore 1.23 pede o Java 25).

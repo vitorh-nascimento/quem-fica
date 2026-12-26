@@ -54,7 +54,7 @@ O `vercel.json` já diz tudo: sem build, publica a pasta `web/`.
 
 1. Em vercel.com, **Add New › Project** e importe o repositório `quem-fica` do GitHub.
 2. Não mude nada nas configurações e clique em **Deploy**.
-3. A cada `git push` na `main` sai uma versão nova; cada pull request ganha um link de prévia.
+3. A cada `git push` na `main` sai uma versão nova; cada pull request ganha um link de prévia (nela o login não funciona: a chave do Firebase só aceita o endereço do app).
 
 Ao mudar a lista de arquivos do app, suba o `VERSION` em `web/sw.js`.
 
