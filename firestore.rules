@@ -215,7 +215,7 @@ service cloud.firestore {
       allow get: if true; // só nome e id do grupo; o token é o segredo
       allow list: if false;
       allow create: if isAdmin(request.resource.data.gid);
-      allow update: if isAdmin(resource.data.gid) && request.resource.data.gid == resource.data.gid;
+      allow update: if false;
       allow delete: if isAdmin(resource.data.gid);
     }
 

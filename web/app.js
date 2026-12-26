@@ -1226,7 +1226,7 @@ document.addEventListener('click',ev=>{
     case'hed':{const h=S.h[+x];if(!h)return;if(member())return;hd={i:+x,w:h.w,a:h.sa||0,b:h.sb||0,u:h.u||'',t:h.t||''};openHist();return}
     case'hw':if(hd&&!member()){hd.w=x;if(hd.a!==hd.b&&(hd.a>hd.b?'a':'b')!==x)[hd.a,hd.b]=[hd.b,hd.a];openHist()}return;
     case'hst':if(hd&&!member())setHd(x,hd[x]+ +y);return;
-    case'hok':{closeSheet();if(member())break;const h=hd&&S.h[hd.i];if(!h)break;const{a,b,w}=hd;if(a===b&&a>0)return;Object.assign(h,{w,sa:a,sb:b});if(hd.t)h.t=hd.t;else delete h.t;hd=null;S.toast='Partida corrigida.';break}
+    case'hok':{closeSheet();if(member())break;const h=hd&&S.h[hd.i];if(!h)break;const{a,b,w}=hd;if(a===b&&a>0)return;Object.assign(h,{w,sa:a,sb:b});if(hd.t)h.t=hd.t;else delete h.t;hd=null;S.toast='QUEBRADO';break}
     case'hapaga':if(member())return;openConfirm('Apagar partida?','A partida sai do histórico e das vitórias no ranking. Os pontos anotados de cada jogador continuam.','hapagaok','Apagar');return;
     case'hapagaok':closeSheet();if(hd&&!member()){S.h.splice(hd.i,1);hd=null;S.toast='Partida apagada.'}break;
     case'sst':setDraft(x,draft[x]+ +y);return;
