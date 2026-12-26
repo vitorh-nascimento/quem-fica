@@ -74,6 +74,27 @@ test('dias: quem marca o placar não apaga nem mexe no histórico', async () => 
   await pode('org', [hoje, { ev: [], h: [] }]);
   await pode('org', [velho, null]);
 });
+test('dias: quem marca o placar tira no máximo um lance por gravação', async () => {
+  const { dias } = await grupo(), d = `${dias}/${HOJE}`, L = [1, 2, 3, 4].map(i => lance(i)), h = [partida(1)], quem = lance(3, { pid: 1 });
+  await pode('owner', [d, { ev: L, h }]);
+  await nega('anon-ze', [d, { ev: [], h }]);
+  await nega('anon-ze', [d, { ev: L.slice(0, 2), h }]);
+  await nega('anon-ze', [d, { ev: [L[0], L[1], lance(5)], h }]); // saem dois, entra um
+  await nega('anon-ze', [d, { ev: [], h: [partida(2), ...h] }]); // junto com o fim da partida
+  await nega('anon-ze', [d, { ev: [L[0], L[0], L[0], L[0]], h }]);
+  // fila de gravações feitas sem internet: chegam uma a uma, na ordem
+  for (const ev of [L.slice(0, 3), [L[0], L[1], quem], [L[0], quem], [L[0], quem, lance(5)], [L[0], quem, lance(5, { pid: 3 })], [quem, lance(5, { pid: 3 })]])
+    await pode('anon-ze', [d, { ev, h }]);
+  await pode('anon-ze', [d, { ev: [quem, lance(5, { pid: 3 })], h: [partida(2), ...h] }]);
+  await pode('owner', [d, { ev: [L[0]], h: [] }]);
+  await pode('anon-ze', [d, { ev: [L[1]], h: [] }]); // desfez o único lance do dia (o app não grava) e marcou outro
+  await pode('anon-ze', [d, { ev: [], h: [] }]);
+  const muitos = Array.from({ length: 600 }, (_, i) => lance(i + 1, { m: 1 + Math.floor(i / 50) }));
+  await pode('owner', [d, { ev: muitos, h }]);
+  await nega('anon-ze', [d, { ev: muitos.slice(2), h }]);
+  await pode('anon-ze', [d, { ev: muitos.slice(0, -1), h }]);
+  await pode('org', [d, { ev: [], h: [] }]); // organizador zera tudo de uma vez
+});
 test('dias: só entra partida e lance no formato certo', async () => {
   const { dias } = await grupo(), d = `${dias}/${HOJE}`, x = '"><img src=x>';
   for (const h of [partida(2, { t: x }), partida(2, { t: GRANDE }), partida(2, { sa: x }), partida(2, { u: x }), partida(2, { w: x }), partida(2, { a: [x] }), partida(2, { d: dia(-7) }), partida(2, { lixo: 1 }), partida(2, { sp: 'xadrez' }), x])
@@ -145,10 +166,44 @@ test('convite: quem foi tirado não volta com o link antigo', async () => {
   const { gid, g, p } = await grupo(), { bia, ...perfis } = g.perfis, tira = u => u !== 'bia';
   const depois = { ...g, membros: g.membros.filter(tira), perfis, convite: 'novo' + gid };
   await pode('org', [p, depois], [`convites/novo${gid}`, { gid, nome: g.nome }]); // o que o removeMember grava
-  await pode('org', [`convites/${g.convite}`, null]);
+  await pode('org', [`convites/${g.convite}`, { gid, desativado: true }]);
   const volta = tok => ({ ...depois, membros: [...depois.membros, 'bia'], perfis: { ...perfis, bia: { nome: 'Bia', foto: '', pid: null } }, ultimoConvite: tok });
   await nega('bia', [p, volta(g.convite)]);
   await pode('bia', [p, volta('novo' + gid)]);
+});
+test('convite: trocado fica desativado e o código não serve pra mais ninguém', async () => {
+  const { gid, g, p } = await grupo(), velho = `convites/${g.convite}`, tok = 'novo' + gid, novo = `convites/${tok}`, off = { gid, desativado: true };
+  const mau = await grupo({ dono: 'mau', admins: ['mau'], membros: ['mau'], perfis: { mau: { nome: 'Mau', foto: '', pid: null } } });
+  assert.equal(await le('fora', velho), 200);
+  await nega('bia', [velho, off]);
+  await nega('mau', [velho, off]);
+  await nega('org', [velho, { ...off, nome: g.nome }]);
+  await nega('org', [velho, { gid, desativado: false }]);
+  await pode('org', [p, { ...g, convite: tok }], [novo, { gid, nome: g.nome }], [velho, off]); // o que o trocaConvite grava
+  assert.equal(await le('fora', velho), 403);
+  assert.equal(await le('fora', novo), 200);
+  for (const [uid, x] of [['org', gid], ['mau', mau.gid]]) {
+    await nega(uid, [velho, { gid: x, nome: 'Vôlei' }]);
+    await nega(uid, [velho, null]);
+  }
+  await nega('org', [p, { ...g, convite: g.convite }]); // o grupo também não volta pro código antigo
+  await nega('mau', [mau.p, { ...mau.g, convite: g.convite }]);
+  await pode('org', [p, { ...g, convite: tok + '2' }], [`convites/${tok}2`, { gid, nome: g.nome }], [velho, off]); // outro organizador, com a tela atrasada
+  assert.equal(await le('fora', novo), 403);
+});
+test('convite: versão antiga do app e grupo excluído não deixam o código livre', async () => {
+  const { gid, g, p } = await grupo(), velho = `convites/${g.convite}`, tok = 'novo' + gid, novo = `convites/${tok}`;
+  await pode('org', [p, { ...g, convite: tok }], [novo, { gid, nome: g.nome }]); // versão antiga: troca e depois tenta apagar
+  await nega('org', [velho, null]);
+  assert.equal(await le('fora', velho), 403);
+  await pode('org', [p, null]);
+  assert.equal(await le('fora', novo), 403);
+  const meu = convite => ({ ...g, dono: 'mau', admins: ['mau'], membros: ['mau'], perfis: { mau: { nome: 'Mau', foto: '', pid: null } }, convite });
+  await nega('mau', [novo, { gid, nome: 'Outro' }]);
+  await nega('mau', [p, meu(tok)]); // mesmo id de grupo, convite que já existia
+  await pode('mau', [`${p}b`, meu('outro' + gid)]); // criar grupo segue normal
+  await pode('mau', [`convites/outro${gid}`, { gid: gid + 'b', nome: 'Outro' }]);
+  assert.equal(await le('fora', `convites/outro${gid}`), 200);
 });
 test('entrar e sair do grupo', async () => {
   const { g, p } = await grupo();

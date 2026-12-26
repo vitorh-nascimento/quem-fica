@@ -107,7 +107,7 @@ async function boot() {
   }
 
   async function peekInvite(t) {
-    try { const s = await getDoc(doc(db, 'convites', t)); return s.exists() ? { token: t, ...s.data() } : null; }
+    try { const s = await getDoc(doc(db, 'convites', t)); return s.exists() && !s.data().desativado ? { token: t, ...s.data() } : null; }
     catch (e) { return null; }
   }
 
@@ -217,8 +217,9 @@ async function boot() {
     const old = C.group.convite, convite = rnd(), b = writeBatch(db);
     b.update(doc(db, 'grupos', C.gid), { ...mais, convite });
     b.set(doc(db, 'convites', convite), { gid: C.gid, nome: C.group.nome });
+    // o antigo fica marcado, sem o nome do grupo: apagado, o código dele ficaria livre pra outro grupo
+    b.set(doc(db, 'convites', old), { gid: C.gid, desativado: true });
     await b.commit();
-    await deleteDoc(doc(db, 'convites', old)).catch(() => {});
   }
   C.leave = async () => {
     const uid = C.user.uid, gid = C.gid;

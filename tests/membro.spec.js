@@ -429,3 +429,47 @@ test('membro marcando o placar: cada ponto fica com quem fez, mesmo com a nuvem 
   await page.locator('[data-act="undo"]').click();
   await expect.poll(lances).toEqual(quer.slice(0, 2));
 });
+
+/* cloud.js de verdade, com os módulos do Firebase trocados por um banco de mentira na página:
+   BANCO = {caminho: dados}; GRAVOU = o que o app mandou gravar */
+const SDK = {
+  app: 'export const initializeApp = () => ({});',
+  auth: `export class GoogleAuthProvider {}
+    export const getAuth = () => ({}), getRedirectResult = async () => null, onAuthStateChanged = (a, f) => { setTimeout(() => f(window.EU || null)); };`,
+  firestore: `const { BANCO } = window, G = window.GRAVOU = [], foto = p => ({ id: p.split('/').pop(), exists: () => p in BANCO, data: () => BANCO[p], metadata: {} });
+    const caminho = (b, ...s) => [...(typeof b === 'string' ? [b] : []), ...s].join('/'), grava = tipo => async (p, d) => { G.push([tipo, p, d]); };
+    export const initializeFirestore = () => ({}), persistentLocalCache = () => 0, persistentMultipleTabManager = () => 0, doc = caminho, collection = caminho,
+      getDoc = async p => foto(p), setDoc = grava('set'), updateDoc = grava('update'), deleteDoc = grava('delete'), runTransaction = async () => {},
+      arrayUnion = x => x, arrayRemove = x => x, deleteField = () => null,
+      onSnapshot = (p, f) => { setTimeout(() => f(p in BANCO ? foto(p) : { forEach() {} })); return () => {}; },
+      writeBatch = () => { const l = []; return { set: (p, d) => l.push(['set', p, d]), update: (p, d) => l.push(['update', p, d]), delete: p => l.push(['delete', p]), commit: async () => { G.push(['lote', l]); } }; };`,
+};
+async function abreNuvem(page, url, banco, eu) {
+  await page.addInitScript(([b, u]) => { window.BANCO = b; window.EU = u; }, [banco, eu]);
+  await page.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.QF_FIREBASE={}' }));
+  await page.route('https://www.gstatic.com/**', r => r.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: SDK[/firebase-(\w+)\.js/.exec(r.request().url())[1]] }));
+  await page.goto(url);
+}
+
+test('convite desativado: a tela avisa que o link não vale mais', async ({ page }) => {
+  await abreNuvem(page, '/?c=velho', { 'convites/velho': { gid: 'g1', desativado: true } });
+  await expect(page.locator('.hero')).toContainText('Esse link de convite não vale mais. Peça um link novo pra quem organiza.');
+  await expect(page.locator('.hero')).not.toContainText('Você foi chamado');
+});
+
+test('organizador: trocar o link desativa o convite antigo em vez de apagar', async ({ page }) => {
+  await abreNuvem(page, '/', {
+    'usuarios/u-org': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' } }, 'convites/velho': { gid: 'g1', nome: 'Vôlei' },
+    'grupos/g1': { nome: 'Vôlei', dono: 'u-org', admins: ['u-org'], membros: ['u-org'], perfis: { 'u-org': { nome: 'Org', pid: 1 } }, convite: 'velho', dados: DADOS },
+  }, { uid: 'u-org', displayName: 'Org' });
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="grpseg:ajustes"]').click();
+  await page.locator('[data-act="newinv"]').click();
+  await sheet(page).getByRole('button', { name: 'Trocar', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => GRAVOU.filter(g => g[0] === 'lote').length)).toBe(1);
+  await page.waitForTimeout(200); // o app antigo apagava logo depois do lote
+  const gravou = await page.evaluate(() => GRAVOU), lote = gravou.find(g => g[0] === 'lote')[1], tok = lote[0][2].convite;
+  expect(tok).toMatch(/^[a-z2-9]{15}$/);
+  expect(lote).toEqual([['update', 'grupos/g1', { convite: tok }], ['set', `convites/${tok}`, { gid: 'g1', nome: 'Vôlei' }], ['set', 'convites/velho', { gid: 'g1', desativado: true }]]);
+  expect(gravou.filter(g => g[0] === 'delete')).toEqual([]);
+});
