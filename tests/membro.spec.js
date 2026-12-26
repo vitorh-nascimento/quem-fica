@@ -374,6 +374,24 @@ test('segurança: jogo criado por membro e nome de grupo não rodam código', as
   await rodou(page);
 });
 
+test('segurança: esporte que não existe não trava a agenda nem as partidas', async ({ page }) => {
+  const d = '2026-12-10', h = { m: 1, sp: 'volei', a: [1], b: [2], sa: 25, sb: 20, w: 'a', d, t: '09:30' };
+  const mau = sp => ({ ...jogo('emau', 'Jogo estranho', 4, 'u-x'), sp });
+  const dias = { [d]: { h: [h, { ...h, m: 2, sp: 'xadrez' }, { ...h, m: 3, sp: 'constructor' }], ev: [] } };
+  await abre(page, true, { ...DADOS, evs: [...DADOS.evs, mau('xadrez')] }, `C.dias=${JSON.stringify(dias)};`); // abre() confere os 3 jogos
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="grpseg:partidas"]').click();
+  await expect(page.locator('.partidas li')).toHaveCount(3);
+
+  // o organizador consegue abrir e excluir o jogo estranho
+  await page.locator('[data-act="tab:agenda"]').click();
+  await page.getByRole('button', { name: /Jogo estranho/ }).click();
+  await page.locator('details.more summary').click();
+  await page.getByRole('button', { name: 'Excluir este jogo' }).click();
+  await sheet(page).getByRole('button', { name: 'Excluir' }).click();
+  await expect(page.locator('.ecard')).toHaveCount(2);
+});
+
 test('organizador: tirar alguém avisa que o link de convite mudou', async ({ page }) => {
   await abre(page, true, DADOS, `C.group.membros.push('u-ze');C.group.perfis['u-ze']={nome:'Zé',pid:null};C.removeMember=async u=>{C.calls.push(['removeMember',u])};`);
   await page.locator('[data-act="tab:galera"]').click();

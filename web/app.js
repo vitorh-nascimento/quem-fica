@@ -1353,7 +1353,7 @@ function start(){
   render();
 }
 /* Outra pessoa do grupo pode ter gravado qualquer coisa nestes campos, e eles vão pra dentro do HTML:
-   número só fica se for número, horário só no formato 00:00, id sem símbolo. Vale pra nuvem, aparelho e backup. */
+   número só fica se for número, horário só no formato 00:00, id sem símbolo, esporte só dos que existem. Vale pra nuvem, aparelho e backup. */
 function limpa(){
   const num=v=>+v||0,hora=t=>typeof t==='string'&&/^\d{2}:\d{2}$/.test(t)?t:'',ids=l=>Array.isArray(l)?l.filter(Number.isInteger):[];
   const c=S.clk||{},st=S.st||{};
@@ -1362,6 +1362,7 @@ function limpa(){
   (S.h||[]).forEach(h=>{h.a=ids(h.a);h.b=ids(h.b);['m','sa','sb'].forEach(k=>{if(k in h)h[k]=num(h[k])});if('t' in h)h.t=hora(h.t)});
   (S.ev||[]).forEach(e=>{e.v=num(e.v);if(e.side!=='a'&&e.side!=='b')e.side=null;if(!Number.isInteger(e.pid))e.pid=null;e.t=hora(e.t)});
   S.evs.forEach(e=>{e.id=String(e.id).replace(/[^\w-]/g,'');['vagas','min'].forEach(k=>e[k]=num(e[k]));['t','f'].forEach(k=>e[k]=hora(e[k])||'00:00')});
+  [S.evs,S.h||[],S.ev||[]].forEach(l=>l.forEach(x=>{if(!Object.hasOwn(SP,x.sp))x.sp='volei'}));
 }
 function migrate(){
   S.toast='';
