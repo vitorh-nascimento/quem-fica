@@ -65,3 +65,7 @@ Ao mudar a lista de arquivos do app, suba o `VERSION` em `web/sw.js`.
 
 No iPhone, instalar não é só atalho: o Safari apaga dados de sites que ficam 7 dias sem visita,
 mas não os de apps adicionados à tela de início.
+
+## Licença
+
+[MIT](LICENSE). As fontes Barlow, em `web/fonts/`, têm licença própria: SIL Open Font License 1.1.
