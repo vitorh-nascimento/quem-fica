@@ -125,10 +125,12 @@ sem internet, ou se a rede demorar mais de 3 s, vêm do cache. Fontes e ícones 
 ## Testes
 
 Automatizados com Playwright, no modo sem conta (dados no `localStorage`). O teste troca o `firebase-config.js` por `null`,
-então nunca fala com o Firebase de verdade. Sobe sozinho o `python -m http.server 5173 --directory web`.
+então nunca fala com o Firebase de verdade. Sobe sozinho o `node tests/servidor.mjs`.
 
 - Primeira vez: `npm install` e `npx playwright install chromium`.
 - Rodar: `npm test`. Um teste só: `npx playwright test -g "placar"`.
+- Regras do Firestore: `npm run test:regras` (precisa de Java 25).
+- No GitHub, os dois rodam sozinhos em cada pull request e em cada push na `main` (`.github/workflows/testes.yml`). Falhou uma tela? As imagens ficam no artefato `telas-que-falharam`.
 - Cobre: agenda (criar, presença, cancelar/desfazer, excluir), chamada, quem está no jogo, sorteio (aleatório, fixos, ímpar,
   menos de 2), editar jogo, placar e rodízio, corrigir/apagar partida, aba Grupo e posição por esporte, cor por esporte, atrasado e convidado,
   pontos do ranking, terminar partida com e sem placar.
