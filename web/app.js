@@ -811,7 +811,7 @@ function openDrawChoice(){
   const n=S.present.length,vagas=2*S.per;
   const impar=n===vagas+1;
   openSheet('Quem entra no sorteio',`<h3>Quem entra no sorteio?</h3><p>São ${n} presentes pra ${vagas} vagas.${impar?` Dá pra todo mundo jogar, com um time de ${S.per+1} e outro de ${S.per}, ou 1 fica esperando.`:` ${n-vagas} ficam esperando.`}</p>
-  ${impar?`<button class="btn dark" style="width:100%;margin-bottom:8px" data-act="draw:all">Todo mundo joga: ${S.per+1} contra ${S.per}</button>`:''}
+  ${impar?`<button class="btn dark" style="width:100%;margin-bottom:8px" data-act="draw:all">QUEBRADO: ${S.per+1} contra ${S.per}</button>`:''}
   <button class="btn ${impar?'':'dark'}" style="width:100%" data-act="draw:todos">${impar?`Sortear quem fica de fora`:`Todos os ${n} presentes`}</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="draw:primeiros">Só os ${vagas} que chegaram primeiro</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancelar</button>`);
@@ -824,7 +824,7 @@ function openMoeda(w){
 }
 function openDrawn(modo){
   const fica=`${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila`;
-  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${modo==='mix'?`De fora agora: ${nomesRitmo(S.Q)}.`:S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
+  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${modo==='mix'?`De fora agora: ${nomesRitmo(S.Q)}.`:S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`QUEBRADO: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
   <div class="teams" style="margin-bottom:12px">${teamCard('a')}${teamCard('b')}</div>
   <button class="btn" style="width:100%;margin-bottom:8px" data-act="moeda">Cara ou coroa: quem escolhe a bola</button>
   <div class="grid2"><button class="btn" data-act="${modo==='mix'?'remix':'draw'+(modo?':'+modo:'')}">${modo==='mix'?'Misturar de novo':'Sortear de novo'}</button><button class="btn dark" data-act="step:placar">Bora jogar</button></div>`);
@@ -1226,7 +1226,7 @@ document.addEventListener('click',ev=>{
     case'hed':{const h=S.h[+x];if(!h)return;if(member())return;hd={i:+x,w:h.w,a:h.sa||0,b:h.sb||0,u:h.u||'',t:h.t||''};openHist();return}
     case'hw':if(hd&&!member()){hd.w=x;if(hd.a!==hd.b&&(hd.a>hd.b?'a':'b')!==x)[hd.a,hd.b]=[hd.b,hd.a];openHist()}return;
     case'hst':if(hd&&!member())setHd(x,hd[x]+ +y);return;
-    case'hok':{closeSheet();if(member())break;const h=hd&&S.h[hd.i];if(!h)break;const{a,b,w}=hd;if(a===b&&a>0)return;Object.assign(h,{w,sa:a,sb:b});if(hd.t)h.t=hd.t;else delete h.t;hd=null;S.toast='QUEBRADO';break}
+    case'hok':{closeSheet();if(member())break;const h=hd&&S.h[hd.i];if(!h)break;const{a,b,w}=hd;if(a===b&&a>0)return;Object.assign(h,{w,sa:a,sb:b});if(hd.t)h.t=hd.t;else delete h.t;hd=null;S.toast='Partida corrigida.';break}
     case'hapaga':if(member())return;openConfirm('Apagar partida?','A partida sai do histórico e das vitórias no ranking. Os pontos anotados de cada jogador continuam.','hapagaok','Apagar');return;
     case'hapagaok':closeSheet();if(hd&&!member()){S.h.splice(hd.i,1);hd=null;S.toast='Partida apagada.'}break;
     case'sst':setDraft(x,draft[x]+ +y);return;
