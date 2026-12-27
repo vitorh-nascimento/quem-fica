@@ -2,9 +2,10 @@
    Esses valores são públicos por natureza: quem protege os dados são as regras em firestore.rules.
    Com null, o app funciona sem conta, com os dados só no aparelho. */
 // authDomain é o endereço do próprio app (o vercel.json repassa /__/auth), por causa do Safari no iPhone.
+// O endereço antigo (quem-fica-mu) segue no ar, então o login dele continua passando por ele mesmo.
 window.QF_FIREBASE = {
   apiKey: 'AIzaSyCM3an6O1QD0DLwFCP8EHHGkLIPXP5rHTA',
-  authDomain: 'quem-fica-mu.vercel.app',
+  authDomain: location.host === 'quem-fica-mu.vercel.app' ? location.host : 'quem-fica-app.vercel.app',
   projectId: 'quem-fica',
   storageBucket: 'quem-fica.firebasestorage.app',
   messagingSenderId: '1089161643032',

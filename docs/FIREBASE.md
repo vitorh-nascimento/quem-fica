@@ -12,7 +12,7 @@ Para ligar o grupo compartilhado, siga os passos abaixo uma vez. Tudo cabe no pl
 
 1. **Authentication › Começar › Método de login › Google › Ativar.**
 2. Escolha o e-mail de suporte e salve.
-3. **Authentication › Configurações › Domínios autorizados:** adicione o domínio da Vercel (ex.: `quem-fica-mu.vercel.app`) e o domínio próprio, se tiver. Confira o endereço no painel da Vercel: sem o `-mu`, o endereço é de outro site e não deve ser autorizado.
+3. **Authentication › Configurações › Domínios autorizados:** adicione o domínio da Vercel (ex.: `quem-fica-app.vercel.app`) e o domínio próprio, se tiver. Confira o endereço no painel da Vercel: sem o `-app`, o endereço é de outro site e não deve ser autorizado.
 
 ## 3. Criar o banco
 
@@ -27,7 +27,7 @@ Para ligar o grupo compartilhado, siga os passos abaixo uma vez. Tudo cabe no pl
 ```js
 window.QF_FIREBASE = {
   apiKey: '...',
-  authDomain: 'quem-fica-mu.vercel.app',   // ver passo 6
+  authDomain: 'quem-fica-app.vercel.app',   // ver passo 6
   projectId: '...',
   appId: '...'
 };
@@ -136,7 +136,7 @@ A solução é fazer o login passar pelo próprio domínio do app:
 ```
 
 3. No Google Cloud Console (**APIs e serviços › Credenciais › cliente OAuth "Web client"**),
-   adicione em **URIs de redirecionamento autorizados**: `https://quem-fica-mu.vercel.app/__/auth/handler`.
+   adicione em **URIs de redirecionamento autorizados**: `https://quem-fica-app.vercel.app/__/auth/handler`.
 
 ## 7. Conferir
 
@@ -160,7 +160,8 @@ Se terminar com "A chave só aceita os endereços do app", não precisa mudar na
 
 1. Abra https://console.cloud.google.com/apis/credentials?project=quem-fica e clique na chave que começa com `AIzaSyCM` (costuma se chamar "Browser key"). Tire um print da tela antes de mudar.
 2. Em **Restrições do aplicativo**, escolha **Sites** e adicione, um por um:
-   - `https://quem-fica-mu.vercel.app` e `https://quem-fica-mu.vercel.app/*` (o app; o login também passa por ele)
+   - `https://quem-fica-app.vercel.app` e `https://quem-fica-app.vercel.app/*` (o app; o login também passa por ele)
+   - `https://quem-fica-mu.vercel.app` e `https://quem-fica-mu.vercel.app/*` (endereço antigo, enquanto estiver no ar)
    - `https://quem-fica.firebaseapp.com` e `https://quem-fica.firebaseapp.com/*` (endereço de login do Firebase, de reserva)
    - `http://localhost:5173` e `http://localhost:5173/*` (testes no computador)
 3. Em **Restrições de API**, escolha **Restringir chave** e deixe marcadas pelo menos estas três. Se já houver outras na lista, pode deixar.

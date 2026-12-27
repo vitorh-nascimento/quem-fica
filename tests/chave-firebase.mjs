@@ -11,7 +11,8 @@ const APIS = {
   'Cloud Firestore': [`https://firestore.googleapis.com/$discovery/rest?version=v1&key=${KEY}`],
 };
 const SITES = [
-  ['https://quem-fica-mu.vercel.app/', true],
+  ['https://quem-fica-app.vercel.app/', true],
+  ['https://quem-fica-mu.vercel.app/', true], // endereço antigo, ainda no ar
   ['https://quem-fica.firebaseapp.com/', true],
   ['http://localhost:5173/', true],
   ['https://www.example.com/', false], // site desconhecido
