@@ -64,6 +64,7 @@ Limites que as regras impõem:
 - Quem marca o placar só grava o dia de hoje (com folga até a manhã seguinte), um lance ou partida por vez (também para desfazer ou corrigir), e não apaga partida terminada.
 - Cada um escolhe quem é na lista uma vez, e só um nome livre. Trocar é com o organizador. Em grupo com mais de 50 pessoas, só o organizador liga a conta a um nome que já está na lista.
 - Tirar alguém do grupo troca o link de convite.
+- Quem sai do grupo pode tirar junto só o próprio nome da lista. O dono só passa o grupo saindo dele, pra alguém do grupo com conta Google que não entrou só pra um jogo (é o que o **Excluir minha conta** usa).
 - Convite trocado fica desativado, sem o nome do grupo. O código não é apagado nem volta a valer, em nenhum grupo.
 
 ## Confirmar só com o nome (sem conta Google)
@@ -110,7 +111,8 @@ cd ..
 npx.cmd firebase-tools deploy --only functions
 ```
 
-4. Faça o deploy na Vercel (a chave nova precisa chegar no app) e, no celular, toque em **Avisar no celular** na Agenda.
+4. Atualize `web/privacidade.html`: o app passa a guardar o código de aviso de cada aparelho.
+5. Faça o deploy na Vercel (a chave nova precisa chegar no app) e, no celular, toque em **Avisar no celular** na Agenda.
 
 O que cada função faz:
 - `avisaJogos` (quando muda o grupo): jogo novo → avisa a galera (menos quem criou); data nova em `cx` → avisa que o jogo foi cancelado.

@@ -1,9 +1,9 @@
 /* Quem Fica: funciona sem internet.
    Com internet, os arquivos vêm sempre atualizados; sem ela, vêm do cache.
    Ao mudar a lista abaixo, suba VERSION. */
-const VERSION = 'qf-v30';
+const VERSION = 'qf-v31';
 const SHELL = [
-  '/', '/index.html', '/styles.css', '/app.js', '/cloud.js', '/firebase-config.js', '/manifest.webmanifest',
+  '/', '/index.html', '/privacidade', '/styles.css', '/app.js', '/cloud.js', '/firebase-config.js', '/manifest.webmanifest',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
   '/fonts/barlow-latin-400-normal.woff2', '/fonts/barlow-latin-500-normal.woff2',
   '/fonts/barlow-latin-600-normal.woff2', '/fonts/barlow-latin-700-normal.woff2',
@@ -31,7 +31,9 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin || url.pathname.startsWith('/__/')) return; // /__/ é o login do Google
-  const key = req.mode === 'navigate' ? '/' : req;
+  if (url.pathname === '/privacidade.html') return; // o servidor redireciona pra /privacidade
+  // qualquer endereço abre o app, menos a política de privacidade, que é uma página à parte
+  const key = req.mode !== 'navigate' ? req : url.pathname === '/privacidade' ? '/privacidade' : '/';
   // fontes e ícones não mudam: cache primeiro. O resto vem da rede, pra versão nova aparecer na hora;
   // sem internet (ou com sinal ruim por mais de 3 s) usa o que está guardado.
   const fixo = /^\/(fonts|icons)\//.test(url.pathname);
