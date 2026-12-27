@@ -6,6 +6,8 @@ rules_version = '2';
 //   Convite trocado não é apagado: fica desativado, sem o nome do grupo, e o código nunca mais serve pra outro.
 // - Quem entra sem conta Google (login anônimo) só entra como visitante e não cria grupo.
 // - grupos/{gid}: membros leem; organizadores (admins) escrevem; dono não pode ser tirado.
+//   Só o dono passa o grupo pra outra pessoa, e só saindo dele no mesmo envio (é o que acontece quando ele exclui a conta).
+//   Quem sai pode tirar junto o próprio nome da lista de jogadores (exclusão de conta).
 //   Membro comum só mexe no próprio perfil e pode se acrescentar à lista de jogadores uma vez. Quem tem o convite entra se mandar o token certo.
 //   Visitante (entrou só pra um jogo) se acrescenta à lista marcado como visitante.
 //   Qualquer membro (menos visitante) cria jogo novo; quem criou edita, cancela e exclui o próprio jogo; o resto é do organizador.
@@ -203,6 +205,29 @@ service cloud.firestore {
             && (!('cx' in depois[i]) || (depois[i].cx is list && depois[i].cx.size() <= 60 && depois[i].cx.join('').size() <= 600)))
         );
     }
+    // quem exclui a conta tira o próprio nome da lista ao sair do grupo. O app manda em jogadorPos a posição dele
+    // (regra não procura na lista): o resto da lista fica igual.
+    function tiraMeuNome() {
+      let antes = resource.data.dados.players;
+      let i = request.resource.data.jogadorPos;
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'perfis', 'dados', 'jogadorPos'])
+        && request.resource.data.dados.diff(resource.data.dados).affectedKeys().hasOnly(['players'])
+        && i is int && i >= 0 && i < antes.size()
+        && antes[i].id == resource.data.perfis[request.auth.uid].pid
+        && request.resource.data.dados.players == antesDe(antes, i).concat(depoisDe(antes, i));
+    }
+    // o dono sai e deixa o grupo com outra pessoa: alguém que já está nele, com conta Google e que não entrou só pra um jogo
+    function passaDono() {
+      let eu = request.auth.uid;
+      let antes = resource.data;
+      let depois = request.resource.data;
+      return antes.dono == eu && depois.dono != eu
+        && depois.dono in antes.membros && depois.dono in depois.membros && depois.dono in depois.admins
+        && antes.perfis[depois.dono].get('visitante', false) != true
+        && antes.perfis[depois.dono].get('semConta', false) != true
+        && !(eu in depois.membros) && !(eu in depois.admins) && !(eu in depois.perfis)
+        && depois.get('convite', null) == antes.get('convite', null);
+    }
     // apagar presenças de um jogo: no mesmo envio que mexe no jogo (jogoPos aponta pra ele) e o jogo é de quem apaga
     function presDoMeuJogo(gid, ocorrencia) {
       let evs = grupo(gid).dados.get('evs', []);
@@ -255,6 +280,8 @@ service cloud.firestore {
           && resource.data.dono in request.resource.data.admins
           && resource.data.dono in request.resource.data.membros
           && (request.resource.data.get('convite', null) == resource.data.get('convite', null) || conviteNovo()))
+        // dono saindo e passando o grupo
+        || passaDono()
         // membro: só o próprio perfil, sem se promover nem virar outra pessoa (e visitante não se vira de galera sozinho)
         || (request.auth.uid in resource.data.membros
           && !(request.auth.uid in resource.data.perfis
@@ -283,7 +310,7 @@ service cloud.firestore {
           && partidaAtualOk())
         // membro saindo do grupo
         || (request.auth.uid in resource.data.membros && request.auth.uid != resource.data.dono
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'perfis'])
+          && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'perfis']) || tiraMeuNome())
           && request.resource.data.membros == resource.data.membros.removeAll([request.auth.uid])
           && !(request.auth.uid in request.resource.data.perfis)
           && request.resource.data.perfis.diff(resource.data.perfis).affectedKeys().hasOnly([request.auth.uid]))

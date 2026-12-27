@@ -331,3 +331,19 @@ body.noscore [data-act="moeda"]{display:none}
 .hora{font-size:13px;font-weight:600;color:var(--mute);margin-right:2px}
 .partidas .dup{margin:0 0 4px;font-size:13px;font-weight:600;color:#b45309}
 .partidas .btn.sm{margin-top:8px}
+
+/* excluir conta */
+.dgs{gap:12px}
+.dgs small{display:block;color:var(--mute);font-size:14px;line-height:1.35}
+.dgs label{margin-top:6px}
+#del [role=alert]:empty{display:none}
+.explain a,.sheet p a{color:inherit}
+
+/* política de privacidade (privacidade.html) */
+.doc{max-width:640px;margin-inline:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(40px + env(safe-area-inset-bottom,0px));overflow-wrap:break-word}
+.doc a{color:inherit}
+.doc h1{font:800 34px/1.05 'Barlow Condensed',sans-serif;margin:16px 0 4px}
+.doc h2{font-size:24px;margin:28px 0 8px;scroll-margin-top:16px}
+.doc h3{font:700 19px/1.1 'Barlow Condensed',sans-serif;margin:20px 0 6px}
+.doc ul,.doc ol{margin:0 0 12px;padding-left:22px}
+.doc li{margin-bottom:6px}

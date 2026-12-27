@@ -65,7 +65,9 @@ async function boot() {
     }
   };
   C.signOut = async () => { stop(); await A.signOut(auth); location.replace(HOME); };
-  A.getRedirectResult(auth).catch(() => { C.error = 'Não deu pra entrar com o Google. Tente de novo.'; emit('status'); });
+  /* última vez que a pessoa confirmou o login nesta visita (exclusão de conta) */
+  let confirmou = 0;
+  const voltaLogin = A.getRedirectResult(auth).then(r => { if (r && r.operationType === 'reauthenticate') confirmou = Date.now(); }).catch(() => { C.error = 'Não deu pra entrar com o Google. Tente de novo.'; emit('status'); });
 
   A.onAuthStateChanged(auth, async u => {
     stop();
@@ -95,7 +97,8 @@ async function boot() {
   /* tira o grupo da minha lista (fui removido ou ele não existe mais) */
   async function forget(gid) {
     C.grupos = (C.grupos || []).filter(g => g !== gid);
-    await setDoc(doc(db, 'usuarios', C.user.uid), { grupos: arrayRemove(gid), atual: deleteField(), nomes: { [gid]: deleteField() } }, { merge: true }).catch(e => console.error(e));
+    // updateDoc não recria o documento: a conta pode ter sido excluída em outro aparelho
+    await updateDoc(doc(db, 'usuarios', C.user.uid), { grupos: arrayRemove(gid), atual: deleteField(), [`nomes.${gid}`]: deleteField() }).catch(e => console.error(e));
   }
   async function lost(gid) {
     const nome = (C.nomes || {})[gid];
@@ -161,8 +164,9 @@ async function boot() {
 
   /* quem criou o jogo (sem ser organizador) grava só aquele jogo; e = null exclui. drop: presenças a apagar junto.
      jogoPos diz às regras qual item da lista mudou (regra não procura na lista) */
-  C.saveEv = (id, e, drop) => {
-    const gref = doc(db, 'grupos', C.gid);
+  C.saveEv = (id, e, drop) => gravaEv(C.gid, id, e, drop);
+  const gravaEv = (gid, id, e, drop) => {
+    const gref = doc(db, 'grupos', gid);
     return runTransaction(db, async t => {
       const evs = ((await t.get(gref)).data().dados || {}).evs || [], i = evs.findIndex(x => x.id === id);
       if (i < 0) throw new Error('jogo não existe mais');
@@ -235,6 +239,97 @@ async function boot() {
     if (C.grupos.length) return open(C.grupos[0]);
     C.newGroupScreen();
   };
+
+  /* ---------- excluir a conta ---------- */
+  /* o Firebase só apaga o login de quem entrou há menos de 5 minutos. Quem entrou só com o nome não tem como entrar de novo */
+  const entrouAgora = async u => u.isAnonymous || Date.now() - confirmou < 4 * 60e3
+    || Date.now() - new Date((await u.getIdTokenResult()).authTime) < 4 * 60e3;
+  C.reauth = () => {
+    const p = new A.GoogleAuthProvider(), u = auth.currentUser; p.setCustomParameters({ login_hint: C.user.email });
+    // no celular a página recarrega: o app.js reabre a tela de exclusão quando voltar, e nada é apagado sem confirmar de novo
+    const vai = () => { sessionStorage.setItem('quemfica.excluir', '1'); return A.reauthenticateWithRedirect(u, p); };
+    if (mobile && !EMU) return vai();
+    return A.reauthenticateWithPopup(u, p).then(() => { confirmou = Date.now(); }, e => { if (e.code === 'auth/popup-blocked') return vai(); throw e; });
+  };
+  /* sempre direto do servidor: sem internet dá erro na hora, antes de apagar qualquer coisa.
+     null: não faço mais parte do grupo ou ele não existe */
+  const leGrupo = gid => F.getDocFromServer(doc(db, 'grupos', gid)).then(s => s.data() || null, e => { if (e.code === 'permission-denied') return null; throw e; });
+  /* o que vai acontecer com cada grupo. { entrar: true } = precisa confirmar o login antes */
+  C.deletePlan = async () => {
+    await voltaLogin;
+    const u = auth.currentUser, uid = u.uid;
+    if (!(await entrouAgora(u))) return { entrar: true };
+    const me = (await F.getDocFromServer(doc(db, 'usuarios', uid))).data() || {}, grupos = [];
+    for (const gid of new Set([...(me.grupos || []), ...(C.grupos || [])])) {
+      const g = await leGrupo(gid); if (!g) continue;
+      const dono = g.dono === uid, perfis = g.perfis || {}, nome = x => (perfis[x] || {}).apelido || (perfis[x] || {}).nome || '?';
+      grupos.push({ gid, nome: g.nome, dono, outros: g.membros.length - 1,
+        // as mesmas condições do passaDono() em firestore.rules
+        herdeiros: dono ? g.membros.filter(x => x !== uid && perfis[x] && !perfis[x].visitante && !perfis[x].semConta).map(x => ({ uid: x, nome: nome(x), adm: g.admins.includes(x) })) : [],
+        // jogo criado por organizador não guarda quem criou: não dá pra saber de quem é a chave
+        pix: g.admins.includes(uid) && ((g.dados || {}).evs || []).some(e => e.pix && !e.by) });
+    }
+    return { grupos };
+  };
+  /* destino: { gid: uid de quem fica com o grupo, ou '' pra apagar pra todo mundo }, só dos grupos meus que têm mais gente.
+     Dá pra repetir se parar no meio: o que já saiu não aparece no plano de novo, e o login é o último a sumir. */
+  C.deleteAccount = async destino => {
+    const u = auth.currentUser, uid = u.uid; let falta = 'Não deu pra excluir tudo. Confira a internet e tente de novo.';
+    try {
+      const plano = await C.deletePlan();
+      if (plano.entrar) { falta = 'Confirme sua conta de novo pra excluir.'; throw new Error('login antigo'); }
+      if (plano.grupos.some(g => g.dono && g.outros && !(g.gid in destino))) { falta = 'Entrou gente num grupo seu. Confira de novo antes de excluir.'; throw new Error('grupo mudou'); }
+      stop(); setStatus('loading'); // para de escutar: a perda de acesso viraria aviso e regravaria usuarios/{uid}
+      for (const g of plano.grupos) await (g.dono && !destino[g.gid] ? apagaGrupo(g.gid) : saiDeVez(g.gid, g.dono ? destino[g.gid] : null));
+      await deleteDoc(doc(db, 'usuarios', uid));
+      falta = 'Seus dados já foram apagados, mas falta o login. Toque em Excluir minha conta mais uma vez.';
+      if (u.isAnonymous) await A.updateProfile(u, { displayName: '' });
+      await A.deleteUser(u).catch(e => { if (u.isAnonymous && e.code === 'auth/requires-recent-login') return A.signOut(auth); throw e; }); // sobra só um código sem nome
+    } catch (e) {
+      console.error(e); C.error = falta;
+      if (C.status !== 'loading') { emit('status'); return false; }
+      C.grupos = await F.getDocFromServer(doc(db, 'usuarios', uid)).then(s => (s.data() || {}).grupos || [], () => C.grupos || []);
+      if (C.grupos.length) open(C.grupos[0]); else C.newGroupScreen();
+      return false;
+    }
+    // a cópia do grupo guardada neste aparelho. Com o app aberto em outra aba não dá: fica até a pessoa limpar os dados do site
+    await F.terminate(db).then(() => F.clearIndexedDbPersistence(db)).catch(e => console.error(e));
+    return true;
+  };
+  /* em lotes pequenos: cada gravação passa pelas regras */
+  async function emLotes(docs, faz) {
+    for (let i = 0; i < docs.length; i += 20) { const b = writeBatch(db); docs.slice(i, i + 20).forEach(d => faz(b, d.ref)); await b.commit(); }
+  }
+  /* sai apagando o que é meu: Pix dos jogos que criei, minhas presenças e meu nome na lista. herdeiro: quem vira dono */
+  async function saiDeVez(gid, herdeiro) {
+    const uid = C.user.uid, gref = doc(db, 'grupos', gid), g = await leGrupo(gid); if (!g) return;
+    const pid = ((g.perfis || {})[uid] || {}).pid;
+    for (const e of (g.dados || {}).evs || []) if (e.by === uid && (e.pix || e.pixn || e.pixc)) await gravaEv(gid, e.id, { ...e, pix: '', pixn: '', pixc: '' });
+    if (pid != null) {
+      const q = await F.getDocsFromServer(collection(gref, 'presencas'));
+      await emLotes(q.docs.filter(d => (d.data().r || {})[pid]), (b, ref) => b.update(ref, { [`r.${pid}`]: deleteField() }));
+    }
+    await runTransaction(db, async t => {
+      const g = (await t.get(gref)).data(), adm = g.admins.includes(uid), ps = (g.dados || {}).players || [], i = pid == null ? -1 : ps.findIndex(p => p.id === pid);
+      t.update(gref, {
+        membros: arrayRemove(uid), [`perfis.${uid}`]: deleteField(),
+        ...(i >= 0 ? { 'dados.players': ps.filter((p, j) => j !== i), jogadorPos: i } : {}), // jogadorPos: ver tiraMeuNome() nas regras
+        ...(adm ? { admins: [...new Set([...g.admins.filter(a => a !== uid), ...(herdeiro ? [herdeiro] : [])])] } : {}),
+        ...(adm && g.marcador === uid ? { marcador: null } : {}),
+        ...(herdeiro ? { dono: herdeiro } : {}),
+      });
+    });
+  }
+  /* primeiro tira todo mundo e desativa o convite, pra ninguém gravar nada novo no meio; o grupo é o último, porque sem ele as regras não deixam apagar o resto */
+  async function apagaGrupo(gid) {
+    const uid = C.user.uid, gref = doc(db, 'grupos', gid), g = await leGrupo(gid); if (!g) return;
+    const b = writeBatch(db);
+    b.update(gref, { membros: [uid], admins: [uid], perfis: { [uid]: { nome: '', foto: '', pid: null } } });
+    if (g.convite) b.set(doc(db, 'convites', g.convite), { gid, desativado: true });
+    await b.commit();
+    for (const c of ['presencas', 'dias']) await emLotes((await F.getDocsFromServer(collection(gref, c))).docs, (b, ref) => b.delete(ref));
+    await deleteDoc(gref);
+  }
 
   function stop() { unsub.forEach(f => f()); unsub = []; last = { core: {}, dias: {} }; }
 

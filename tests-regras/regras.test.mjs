@@ -220,6 +220,55 @@ test('entrar e sair do grupo', async () => {
   assert.equal(await le('novo', p), 200);
 });
 
+/* exclusão de conta: o que o deleteAccount (web/cloud.js) grava */
+const semEu = (g, eu, x) => { const { [eu]: _, ...perfis } = g.perfis; return { ...g, membros: g.membros.filter(u => u !== eu), admins: g.admins.filter(u => u !== eu), perfis, ...x }; };
+const semJogador = (g, i) => ({ dados: { ...g.dados, players: g.dados.players.filter((_, j) => j !== i) }, jogadorPos: i });
+test('excluir conta: quem sai tira só o próprio nome da lista', async () => {
+  const { g, p } = await grupo(), k = `${p}/presencas/e1@${HOJE}`, vai = { s: 'vai', at: 1 };
+  await nega('bia', [p, semEu(g, 'bia', semJogador(g, 0))]); // o nome de outra pessoa
+  await nega('bia', [p, semEu(g, 'bia', { ...semJogador(g, 0), jogadorPos: 1 })]);
+  await nega('bia', [p, semEu(g, 'bia', { dados: { ...g.dados, players: [] }, jogadorPos: 1 })]);
+  await nega('bia', [p, semEu(g, 'bia', { ...semJogador(g, 1), dados: { ...g.dados, players: g.dados.players.filter(j => j.id !== 2), evs: [] } })]);
+  await nega('bia', [p, { ...g, ...semJogador(g, 1) }]); // tirar o nome sem sair do grupo
+  await nega('novo', [p, semEu(g, 'novo', semJogador(g, 3))]); // não está ligado a nenhum nome
+  await pode('owner', [k, { r: { 1: vai, 2: vai } }]);
+  await nega('bia', [k, { r: { 2: vai } }]);
+  await pode('bia', [k, { r: { 1: vai } }]);
+  await pode('bia', [p, semEu(g, 'bia', semJogador(g, 1))]);
+  assert.equal(await le('bia', p), 403);
+  await pode('owner', [p, g]);
+  await pode('anon-ze', [p, semEu(g, 'anon-ze', semJogador(g, 2))]);
+});
+test('excluir conta: só o dono passa o grupo, saindo dele, pra quem é do grupo e tem conta', async () => {
+  const b0 = (await grupo()).g, { g, p } = await grupo({ admins: ['org', 'bia'], perfis: { ...b0.perfis, vis: { nome: 'Vis', foto: '', pid: null, visitante: true } }, membros: [...b0.membros, 'vis'] });
+  const passa = (pra, x) => semEu(g, 'org', { ...semJogador(g, 0), dono: pra, admins: [...new Set(['bia', pra])], ...x });
+  await nega('bia', [p, { ...g, dono: 'bia' }]); // organizador não toma o grupo
+  await nega('bia', [p, passa('bia')]);
+  await nega('novo', [p, passa('novo')]);
+  await nega('org', [p, { ...g, dono: 'bia' }]); // passar sem sair
+  await nega('org', [p, semEu(g, 'org')]); // sair sem passar
+  await nega('org', [p, passa('fora')]);
+  await nega('org', [p, passa('fora', { membros: [...g.membros.filter(u => u !== 'org'), 'fora'] })]);
+  await nega('org', [p, passa('anon-ze')]);
+  await nega('org', [p, passa('vis')]);
+  await nega('org', [p, passa('novo', { admins: ['bia'] })]);
+  await nega('org', [p, passa('novo', { admins: ['bia', 'novo', 'org'] })]);
+  await pode('org', [p, passa('novo')]);
+  assert.equal(await le('org', p), 403);
+  await pode('novo', [p, passa('novo', { nome: 'Agora é meu' })]);
+  await nega('bia', [p, null]);
+  await pode('novo', [p, null]);
+});
+test('excluir conta: dono apaga o grupo inteiro', async () => {
+  const { gid, g, p, dias } = await grupo(), c = `convites/${g.convite}`;
+  await pode('owner', [`${dias}/${HOJE}`, { ev: [], h: [] }], [`${p}/presencas/e1@${HOJE}`, { r: {} }]);
+  await pode('org', [p, { ...g, membros: ['org'], admins: ['org'], perfis: { org: { nome: '', foto: '', pid: null } } }], [c, { gid, desativado: true }]);
+  assert.equal(await le('bia', p), 403);
+  await pode('org', [`${dias}/${HOJE}`, null], [`${p}/presencas/e1@${HOJE}`, null]);
+  await pode('org', [p, null]);
+  assert.equal(await le('fora', c), 403);
+});
+
 test('jogo: membro cria e mexe só no próprio, com campos limitados', async () => {
   const { g, p } = await grupo(), [e1, eb] = g.dados.evs, evs = (l, jogoPos) => ({ ...comDados(g, { evs: l }), ...(jogoPos === undefined ? {} : { jogoPos }) });
   await pode('novo', [p, evs([e1, eb, jogo('enovo', 'novo')])]);

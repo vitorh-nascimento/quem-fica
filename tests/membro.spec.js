@@ -473,3 +473,89 @@ test('organizador: trocar o link desativa o convite antigo em vez de apagar', as
   expect(lote).toEqual([['update', 'grupos/g1', { convite: tok }], ['set', `convites/${tok}`, { gid: 'g1', nome: 'Vôlei' }], ['set', 'convites/velho', { gid: 'g1', desativado: true }]]);
   expect(gravou.filter(g => g[0] === 'delete')).toEqual([]);
 });
+
+/* Excluir conta: a nuvem é falsa, então aqui vale o que a tela mostra e o que ela manda pro deleteAccount.
+   O que cada pessoa pode apagar está em tests-regras/. */
+const EXCLUIR = plano => `
+C.deletePlan = async () => (${JSON.stringify(plano)});
+C.reauth = () => { C.calls.push(['reauth']); C.deletePlan = async () => ({ grupos: [] }); return Promise.resolve(); };
+C.deleteAccount = async d => { C.calls.push(['deleteAccount', d]); localStorage.setItem('mandou', JSON.stringify(d)); return !window.QF_FALHA; };
+`;
+const abreExcluir = async page => {
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="grpseg:ajustes"]').click();
+  await page.getByRole('button', { name: /Excluir minha conta/ }).click();
+};
+const OUTRA = { uid: 'u-ana', nome: 'Ana <b>', adm: true };
+const MEUS = { grupos: [
+  { gid: 'g1', nome: 'Vôlei da firma', dono: false, outros: 5, herdeiros: [], pix: false },
+  { gid: 'g2', nome: 'Racha', dono: true, outros: 2, herdeiros: [OUTRA], pix: true },
+  { gid: 'g3', nome: 'Só meu', dono: true, outros: 0, herdeiros: [], pix: false },
+] };
+
+test('excluir conta: dono escolhe quem fica com o grupo antes de excluir', async ({ page }) => {
+  await abre(page, false, DADOS, EXCLUIR(MEUS));
+  await abreExcluir(page);
+  await expect(sheet(page)).toContainText('Você sai do grupo.');
+  await expect(sheet(page)).toContainText('Você é dono e tem mais 2 pessoas no grupo.');
+  await expect(sheet(page)).toContainText('Só você está neste grupo. Ele é apagado inteiro.');
+  await expect(sheet(page)).toContainText('o app não sabe de quem ela é');
+  await expect(sheet(page)).toHaveScreenshot('excluir-conta.png');
+  await sheet(page).getByRole('button', { name: 'Excluir de vez' }).click(); // sem escolher, não vai
+  expect(await calls(page, 'deleteAccount')).toEqual([]);
+  await sheet(page).getByLabel('O que fazer com o grupo').selectOption({ label: 'Passar para Ana <b> (adm)' });
+  await page.evaluate(() => localStorage.setItem('quemfica.visto.g9', '{}'));
+  await sheet(page).getByRole('button', { name: 'Excluir de vez' }).click();
+  await expect(page.locator('#view .note')).toContainText('Pronto, sua conta foi excluída.');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mandou')))).toEqual({ g2: 'u-ana' });
+  expect(await page.evaluate(() => localStorage.getItem('quemfica.visto.g9'))).toBeNull(); // o que era do grupo sai do aparelho
+});
+
+test('excluir conta: apagar pra todo mundo vai vazio, e se falhar o app continua', async ({ page }) => {
+  await page.addInitScript(() => { window.QF_FALHA = true; });
+  await abre(page, false, DADOS, EXCLUIR(MEUS));
+  await abreExcluir(page);
+  await sheet(page).getByLabel('O que fazer com o grupo').selectOption('apaga');
+  await sheet(page).getByRole('button', { name: 'Excluir de vez' }).click();
+  await expect(sheet(page)).toBeHidden();
+  expect(await calls(page, 'deleteAccount')).toEqual([['deleteAccount', { g2: '' }]]);
+  await expect(page.locator('#view h2').first()).toContainText('Vôlei da firma');
+});
+
+test('excluir conta: login antigo pede a conta do Google antes, e nada é apagado', async ({ page }) => {
+  await abre(page, false, DADOS, EXCLUIR({ entrar: true }));
+  await abreExcluir(page);
+  await expect(sheet(page).getByRole('button', { name: 'Excluir de vez' })).toHaveCount(0);
+  await sheet(page).getByRole('button', { name: 'Confirmar com Google' }).click();
+  await expect(sheet(page).getByRole('button', { name: 'Excluir de vez' })).toBeVisible();
+  expect(await calls(page, 'reauth')).toHaveLength(1);
+  expect(await calls(page, 'deleteAccount')).toEqual([]);
+});
+
+test('excluir conta: na volta do Google a tela abre de novo sem excluir', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('quemfica.excluir', '1'));
+  await abre(page, false, DADOS, EXCLUIR({ grupos: [] }));
+  await expect(sheet(page).getByRole('button', { name: 'Excluir de vez' })).toBeVisible();
+  expect(await calls(page, 'deleteAccount')).toEqual([]);
+});
+
+test('excluir conta: quem entrou só com o nome acha em Meu nome', async ({ page }) => {
+  await abreConvite(page, '/?c=x&j=emeu');
+  await page.locator('#an-n').fill('Zé');
+  await page.getByRole('button', { name: 'Confirmar só com meu nome' }).click();
+  await page.evaluate(() => { QF_CLOUD.deletePlan = async () => ({ grupos: [] }); });
+  await page.getByRole('button', { name: 'Meu nome' }).click();
+  await expect(sheet(page).getByRole('link', { name: 'Política de privacidade' })).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Excluir meus dados' }).click();
+  await expect(sheet(page).getByRole('button', { name: 'Excluir de vez' })).toBeVisible();
+});
+
+test('política de privacidade: abre pelo app e leva à exclusão', async ({ page }) => {
+  await abre(page);
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="grpseg:ajustes"]').click();
+  await page.getByRole('link', { name: 'Política de privacidade' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Política de privacidade');
+  await expect(page.locator('#excluir')).toHaveText('Excluir sua conta e seus dados');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

@@ -41,6 +41,7 @@ Celular (Safari / Chrome)
 | Arquivo | Papel |
 | --- | --- |
 | `index.html` | Casca: cabeçalho, área da tela, barra de abas e o contêiner dos modais. Metatags de PWA e iPhone. |
+| `privacidade.html` | Política de privacidade e como excluir a conta. Abre em `/privacidade`. Mudou o que o app guarda? Mude aqui também. |
 | `styles.css` | Visual. Cores claras e escuras em variáveis CSS (`--ld*`), sem `light-dark()`, pra funcionar no iOS 16. |
 | `app.js` | Estado, regras, telas e eventos. Detalhes abaixo. |
 | `cloud.js` | Módulo que liga o Firebase: login, grupo, convite, membros e sincronização. Expõe `window.QF_CLOUD` e avisa o `app.js` pelo evento `qfcloud`. |
@@ -96,11 +97,25 @@ As regras estão em `firestore.rules`. O app esconde os botões, mas quem garant
 
 ### Papéis
 
-- **Dono:** criou o grupo. Não pode ser tirado.
+- **Dono:** criou o grupo ou recebeu de quem era dono. Não pode ser tirado. Só passa o grupo adiante ao excluir a própria conta.
 - **Organiza (admins):** mexe em tudo: jogadores, níveis, jogos, times, placar, regras e membros.
 - **Joga:** vê tudo, toca em **Vou / Não vou** e escolhe qual jogador da lista é ("Quem sou eu") ou se acrescenta com o próprio nome.
   Cria jogo e edita, cancela ou exclui só os jogos que criou (`by` = uid): `cloud.js` `saveEv` grava só aquele item de `dados.evs`
   e manda `jogoPos` (a posição dele), que as regras usam pra conferir que o resto da lista não mudou e pra deixar apagar as presenças desse jogo.
+
+### Excluir a conta
+
+`deletePlan` diz o que acontece com cada grupo e `deleteAccount` faz (`cloud.js`). Tudo roda no navegador, dentro das regras:
+
+1. O Firebase só apaga o login de quem entrou há menos de 5 minutos, então o app confirma a conta com o Google **antes** de apagar qualquer coisa.
+2. Em cada grupo que continua: tira o Pix dos jogos com `by` da pessoa, as respostas dela em `presencas`, o nome em `dados.players` e o perfil.
+   Sem ser organizador, isso passa por `tiraMeuNome()` nas regras (`jogadorPos` diz qual nome sai).
+3. Dono com outras pessoas escolhe quem fica (`passaDono()` nas regras: alguém do grupo, com conta e que não é visitante) ou apaga pra todo mundo.
+4. Grupo apagado: primeiro saem as pessoas e o convite é desativado, depois `presencas` e `dias`, e por último o grupo.
+5. Por fim `usuarios/{uid}`, o login e o cache do Firestore no aparelho. O modo sem conta (`quemfica.v1`) só é apagado se a pessoa marcar.
+
+Se parar no meio, dá pra repetir: o que já foi feito não volta a aparecer.
+Jogo criado por organizador não tem `by`, então o Pix dele não é apagado sozinho. A tela avisa.
 
 ### Como sincroniza
 
@@ -138,7 +153,7 @@ então nunca fala com o Firebase de verdade. Sobe sozinho o `node tests/servidor
 - Telas: `tests/telas/*.png` (Agenda, Times, Placar e Grupo em 375×812, claro e escuro), com data e sorteio fixos.
   Mudou o visual de propósito? Confira as imagens e rode `npm test -- --update-snapshots`.
 - Modo grupo: `tests/membro.spec.js` troca o `cloud.js` por um `QF_CLOUD` falso (organizador ou quem só joga) e confere o que aparece
-  e o que o app manda gravar (`setEsp`, `saveEv`, `dropPres`). As regras do Firestore não são testadas: sem Java, o emulador não roda nesta máquina.
+  e o que o app manda gravar (`setEsp`, `saveEv`, `dropPres`, `deleteAccount`).
 
 ## Testar à mão
 

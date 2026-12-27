@@ -3,15 +3,32 @@
 App web para organizar a resenha de vôlei, futebol, basquete e futevôlei:
 agenda dos jogos, quem vai, sorteio de times com rodízio, placar, ranking e regras do grupo.
 
+**Abrir o app:** https://quem-fica-app.vercel.app
+
 Roda no navegador de qualquer celular (iPhone e Android) e pode ser instalado na tela de início como um app.
 É todo em português do Brasil: R$ 12,50, datas dd/mm e horário 24h.
 
-## Como está hoje (v0.4)
+## Como está hoje (v0.12)
 
 - **Grupo com login Google:** o organizador cria o grupo, manda o link de convite no WhatsApp
   e cada um confirma presença pelo próprio celular. A lista atualiza ao vivo pra todo mundo.
+- **Confirmar só com o nome:** quem recebe o link de um jogo entra nele sem conta Google.
+- **Tudo dentro do jogo:** presença, chamada, times, placar, ranking e regras. Dá pra editar o jogo ou cancelar só a semana.
+- **Times:** sorteio que respeita fixos, times mistos e duplas e evita repetir parceiros do dia, ou montagem na mão.
+- **Rodízio:** sai quem está há mais jogos seguidos sem descansar, e o app mostra o motivo.
+- **Placar e ranking:** lances por pessoa, histórico de partidas e pontos por vitória, dia jogado e falta.
+- **Pix no jogo:** copia e cola com o valor certo. O dinheiro vai direto pra quem organiza, sem passar pelo app.
+- **Permissões:** o dono, quem organiza, quem joga e quem entrou só pra um jogo podem coisas diferentes, e as regras do banco garantem isso.
 - **Sem conta**, se preferir: os dados ficam só no aparelho, com backup em arquivo.
 - Funciona sem internet depois da primeira visita.
+
+O que mudou em cada versão: [docs/NOVIDADES.md](docs/NOVIDADES.md).
+
+## Privacidade
+
+Sem anúncios e sem ferramenta de análise de uso. A [política de privacidade](https://quem-fica-app.vercel.app/privacidade) diz o que o app guarda e quem vê.
+A conta e os dados podem ser excluídos no próprio app, em **Grupo › Ajustes › Excluir minha conta**.
+Quem é dono de um grupo com outras pessoas escolhe entre passar o grupo pra alguém ou apagar.
 
 O login e o banco usam Firebase. Pra ligar, siga [docs/FIREBASE.md](docs/FIREBASE.md); enquanto não ligar, o app roda no modo sem conta.
 Próximos passos em [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -21,6 +38,7 @@ Próximos passos em [docs/ROADMAP.md](docs/ROADMAP.md).
 ```
 web/                 o app (é isso que vai pro ar)
   index.html         casca da página
+  privacidade.html   política de privacidade e exclusão de conta
   styles.css         visual
   app.js             toda a lógica
   cloud.js           login Google e sincronização (Firebase)
@@ -29,7 +47,10 @@ web/                 o app (é isso que vai pro ar)
   manifest.webmanifest
   icons/  fonts/
 prototipo/           protótipo antigo com demo automática (congelado)
-docs/                arquitetura, roadmap e passo a passo do Firebase
+docs/                arquitetura, novidades, roadmap e passo a passo do Firebase
+tests/               testes das telas (Playwright)
+tests-regras/        testes das regras do banco
+functions/           avisos no celular (ainda desligados)
 firestore.rules      quem pode ler e escrever o quê no banco
 firebase.json        regras e emuladores do Firebase
 vercel.json          configuração do deploy
@@ -39,7 +60,7 @@ Detalhes técnicos e decisões: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 ## Rodar no computador
 
-Não tem build nem dependências. Qualquer servidor estático serve:
+Não tem build, e o app não tem dependências pra instalar. Qualquer servidor estático serve:
 
 ```bash
 python -m http.server 5173 --directory web
@@ -47,6 +68,17 @@ python -m http.server 5173 --directory web
 
 Abra http://localhost:5173. Para testar no celular, use o IP do computador na mesma rede.
 O modo offline (service worker) só liga em HTTPS, então teste isso no deploy.
+
+## Testes
+
+```bash
+npm install
+npx playwright install chromium
+npm test              # telas e fluxos
+npm run test:regras   # regras do banco no emulador (precisa de Java 25)
+```
+
+Os dois rodam sozinhos em cada pull request.
 
 ## Deploy na Vercel
 
@@ -57,6 +89,7 @@ O `vercel.json` já diz tudo: sem build, publica a pasta `web/`.
 3. A cada `git push` na `main` sai uma versão nova; cada pull request ganha um link de prévia (nela o login não funciona: a chave do Firebase só aceita o endereço do app).
 
 Ao mudar a lista de arquivos do app, suba o `VERSION` em `web/sw.js`.
+A Vercel não publica o `firestore.rules`: se ele mudou, publique as regras antes ([docs/FIREBASE.md](docs/FIREBASE.md), passo 5).
 
 ## Instalar no celular
 
