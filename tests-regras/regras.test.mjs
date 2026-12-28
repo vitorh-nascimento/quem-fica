@@ -337,3 +337,54 @@ test('parar por hoje e melhor de 3: só quem organiza grava', async () => {
   await pode('org', [p, novo]);
   await pode('anon-ze', [p, comDados(novo, { st: { a: 1, b: 0 }, m: 3 })]); // o placar segue funcionando com os campos novos
 });
+
+/* usuarios/{uid}: grava só os campos dados (como o merge do app) e, com hora, põe a hora do servidor em termos.em */
+async function usuario(uid, dono, d, { hora = true, campos = Object.keys(d) } = {}) {
+  const w = { update: { name: `${BASE}/usuarios/${dono}`, fields: encF(d) }, updateMask: { fieldPaths: campos.map(k => k === 'termos' && d.termos && !Array.isArray(d.termos) && typeof d.termos === 'object' ? Object.keys(d.termos).map(x => 'termos.' + x) : k).flat() },
+    ...('termos' in d && hora ? { updateTransforms: [{ fieldPath: 'termos.em', setToServerValue: 'REQUEST_TIME' }] } : {}) };
+  const r = await fetch(`${URL_}:commit`, { method: 'POST', headers: { Authorization: `Bearer ${token(uid)}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [w] }) });
+  return r.ok ? 200 : r.status;
+}
+const V = '2026-12-28', novoUid = (t = 'u') => `${t}${process.pid}x${++n}`;
+
+test('termos: cada um grava só o próprio aceite, com Google ou só com o nome', async () => {
+  for (const eu of [novoUid('eu'), novoUid('anon')]) {
+    assert.equal(await usuario('intruso', eu, { termos: { v: V } }), 403);
+    assert.equal(await usuario('anon-ze', eu, { termos: { v: V } }), 403);
+    assert.equal(await usuario(eu, eu, { termos: { v: V } }), 200, 'documento novo');
+    assert.equal(await usuario('intruso', eu, { termos: { v: V } }), 403);
+    assert.equal(await usuario(eu, eu, { termos: { v: '2027-01-01' } }), 200, 'versão nova');
+    assert.equal(await le('intruso', `usuarios/${eu}`), 403);
+    assert.equal(await le(eu, `usuarios/${eu}`), 200);
+    await nega('intruso', [`usuarios/${eu}`, null]);
+    await pode(eu, [`usuarios/${eu}`, null]); // excluir a conta apaga o aceite junto
+    assert.equal(await le(eu, `usuarios/${eu}`), 404);
+  }
+});
+test('termos: versão, data ou campo fora do formato é negado', async () => {
+  const eu = novoUid(), cria = d => usuario(eu, eu, d);
+  for (const existe of [false, true]) {
+    if (existe) await pode('owner', [`usuarios/${eu}`, { grupos: ['g1'] }]);
+    for (const v of [1, true, null, '', 'x', '2026-12-28x', GRANDE, { a: 1 }, [V]]) assert.equal(await cria({ termos: { v } }), 403, `v = ${String(v).slice(0, 20)}`);
+    assert.equal(await cria({ termos: { v: V, lixo: 1 } }), 403);
+    assert.equal(await cria({ termos: {} }), 403); // só a hora, sem versão
+    assert.equal(await usuario(eu, eu, { termos: { v: V } }, { hora: false }), 403); // sem hora
+    assert.equal(await usuario(eu, eu, { termos: { v: V, em: '2026-12-28' } }, { hora: false }), 403); // hora escolhida pela pessoa
+    assert.equal(await usuario(eu, eu, { termos: V }, { hora: false }), 403);
+    assert.equal(await cria({ lixo: 1 }), 403);
+    assert.equal(await cria({ termos: { v: V }, lixo: 1 }), 403);
+  }
+  assert.equal(await cria({ termos: { v: V } }), 200);
+  assert.equal(await usuario(eu, eu, {}, { campos: ['termos'] }), 403); // tirar o registro sem excluir a conta
+});
+test('usuarios: a versão antiga do app continua gravando, com ou sem aceite e com campo que ela já tinha', async () => {
+  const eu = novoUid();
+  assert.equal(await usuario(eu, eu, { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' } }), 200); // conta nova, sem aceite
+  assert.equal(await usuario(eu, eu, { fcm: ['tok'] }), 200);
+  await pode('owner', [`usuarios/${eu}`, { grupos: ['g1'], atual: 'g1', velho: 1 }]);
+  assert.equal(await usuario(eu, eu, { termos: { v: V } }), 200);
+  await new Promise(r => setTimeout(r, 20)); // outra hora: o aceite antigo não é conferido de novo
+  assert.equal(await usuario(eu, eu, { atual: 'g2' }), 200);
+  assert.equal(await usuario(eu, eu, { nomes: { g2: 'Racha' } }), 200);
+  assert.equal(await usuario(eu, eu, {}, { campos: ['atual'] }), 200); // sair do grupo apaga o campo
+});

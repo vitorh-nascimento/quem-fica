@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Quem Fica: quem pode ler e escrever o quê.
-// - usuarios/{uid}: só o próprio usuário.
+// - usuarios/{uid}: só o próprio usuário, e só os campos que o app usa. O aceite dos termos leva a hora do servidor.
 // - convites/{token}: qualquer um com o token atual do grupo lê o nome dele (o token é o segredo); só organizador cria.
 //   Convite trocado não é apagado: fica desativado, sem o nome do grupo, e o código nunca mais serve pra outro.
 // - Quem entra sem conta Google (login anônimo) só entra como visitante e não cria grupo.
@@ -239,7 +239,18 @@ service cloud.firestore {
     }
 
     match /usuarios/{uid} {
-      allow read, write: if signed() && request.auth.uid == uid;
+      function eu() { return signed() && request.auth.uid == uid; }
+      // campos que esta gravação muda. Campo novo no app precisa entrar aqui; o que já estava no documento não atrapalha
+      function camposOk(mudou) {
+        return mudou.hasOnly(['grupos', 'atual', 'nomes', 'fcm', 'termos']) && (!('termos' in mudou) || termosOk(request.resource.data.termos));
+      }
+      // versão aceita (a data dos textos, AAAA-MM-DD) e quando, na hora do servidor
+      function termosOk(t) {
+        return t.keys().hasOnly(['v', 'em']) && t.v is string && t.v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && t.em == request.time;
+      }
+      allow read, delete: if eu();
+      allow create: if eu() && camposOk(request.resource.data.keys().toSet());
+      allow update: if eu() && camposOk(request.resource.data.diff(resource.data).affectedKeys());
     }
 
     match /convites/{token} {

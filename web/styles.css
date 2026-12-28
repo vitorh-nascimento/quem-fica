@@ -212,6 +212,9 @@ button,a,label,.chip{-webkit-user-select:none;user-select:none;-webkit-touch-cal
 
 /* Conta e grupo (v0.4) */
 .app.gate .tabs{display:none}
+.brand .entrar{display:none}
+.app.fora .entrar{display:inline-flex;align-items:center;flex:none}
+@media(max-width:359px){.app.fora #day{display:none}}
 body.member .adm{display:none}
 .hero{display:grid;justify-items:center;gap:10px;text-align:center;padding:36px 8px 20px}
 .hero img{border-radius:20px}
@@ -355,9 +358,18 @@ body.noscore [data-act="moeda"]{display:none}
 .dgs small{display:block;color:var(--mute);font-size:14px;line-height:1.35}
 .dgs label{margin-top:6px}
 #del [role=alert]:empty{display:none}
-.explain a,.sheet p a{color:inherit}
+.explain a,.sheet p a,.hero p a,.gname a{color:inherit}
 
-/* política de privacidade (privacidade.html) */
+/* aceite dos termos */
+.gname label.ck{align-items:flex-start;padding:11px 0;line-height:1.45}
+.gname label.ck input{flex:none;margin:1px 0 0}
+/* o verde-limão do foco some no fundo branco: na tela de entrada ele tem a cor do texto */
+#ac:focus,.gate .view :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#ac[aria-invalid=true]{outline:3px solid var(--ld9);outline-offset:2px}
+.erro{margin:0;font-size:14px;font-weight:600;color:var(--ld9)}
+.erro:empty{display:none}
+
+/* política de privacidade e termos de uso (privacidade.html, termos.html) */
 .doc{max-width:640px;margin-inline:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(40px + env(safe-area-inset-bottom,0px));overflow-wrap:break-word}
 .doc a{color:inherit}
 .doc h1{font:800 34px/1.05 'Barlow Condensed',sans-serif;margin:16px 0 4px}

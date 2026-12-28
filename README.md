@@ -41,6 +41,7 @@ Próximos passos em [docs/ROADMAP.md](docs/ROADMAP.md).
 web/                 o app (é isso que vai pro ar)
   index.html         casca da página
   privacidade.html   política de privacidade e exclusão de conta
+  termos.html        termos de uso
   styles.css         visual
   app.js             toda a lógica
   movimento.js       animações e sons
