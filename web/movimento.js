@@ -64,6 +64,7 @@
     ponto: s => {
       anima(document.querySelector(`.side.${s}`), { filter: ['brightness(1.6)', 'brightness(1)'] }, 520);
       vira(document.querySelector(`.side.${s} .big`));
+      anima(document.querySelector(`.side.${s} .bola.troca`), { transform: [`translateX(${s === 'a' ? 40 : -40}px) rotate(${s === 'a' ? '' : '-'}200deg)`, 'none'], opacity: [0, 1] }, 420); // o saque mudou de lado
     },
     // quem fez: o nome sobe pelo lado do time e o botão da pessoa pulsa
     autor: x => {

@@ -265,9 +265,11 @@ const ft=(id,k)=>{const p=typeof id==='object'?id:P(id);k=k||S.sp;const m=(p.esp
   return{p:String(pick('p')||''),fx:!!pick('fx')}};
 function clockLeft(){const c=S.clk;return c.run?Math.max(0,c.left-(Date.now()-c.at)/1000):c.left}
 const fmt=s=>{s=Math.ceil(s);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+/* quem já bateu a pontuação da regra com este placar */
+const bateu=(a,b)=>{const t=S.tgt[S.sp],v2=by2();return!(t>0)?null:a>=t&&(!v2||a-b>=2)?'a':b>=t&&(!v2||b-a>=2)?'b':null};
 function winner(){
-  const t=S.tgt[S.sp],a=sc('a'),b=sc('b'),v2=by2();
-  if(t>0){if(a>=t&&(!v2||a-b>=2))return'a';if(b>=t&&(!v2||b-a>=2))return'b'}
+  const a=sc('a'),b=sc('b'),r=bateu(a,b);
+  if(r)return r;
   if(durS()&&clockLeft()<=0&&a!==b)return a>b?'a':'b';
   return null;
 }
@@ -492,9 +494,12 @@ function markerBar(){
   return C.isAdmin()?'':`<div class="note"><span>Ninguém está marcando o placar.</span><button class="btn sm lime" data-act="marcar">Eu marco o placar</button></div>`;
 }
 function vJogo(){
-  const a=sc('a'),b=sc('b'),w=winner(),t=S.tgt[S.sp],cur=S.ev.filter(e=>e.m===S.m),jogos=serie();
-  const side=s=>`<div class="side ${s}"><h3>${SIDE[s]}</h3><div class="streak">${S.st[s]?S.st[s]+(S.st[s]>1?' vitórias seguidas':' vitória seguida'):'sem vitória ainda'}</div><div class="big">${s==='a'?a:b}</div><div class="pts">${sp().btn.map(v=>`<button data-act="add:${s}:${v}">+${v}</button>`).join('')}<button class="minus" data-act="minus:${s}" aria-label="Tirar ponto do ${SIDE[s]}">−</button></div></div>`;
-  const rule=t>0?`${sp().n} até ${t} ${sp().unit}${by2()?', vira de 2':''}`:`${sp().n}, placar livre`;
+  const a=sc('a'),b=sc('b'),w=winner(),t=S.tgt[S.sp],cur=S.ev.filter(e=>e.m===S.m),jogos=serie(),temJogos=jogos.a||jogos.b||md3();
+  /* vôlei, como na TV: quem fez o ponto saca, jogos vencidos ao lado dos pontos e aviso de ponto do jogo */
+  const volei=S.sp==='volei',fez=cur.filter(e=>e.sc&&e.side),saca=volei&&!w&&fez.length?fez.at(-1).side:null,trocou=fez.length>1&&fez.at(-2).side!==saca;
+  const decide=s=>volei&&!w&&bateu(a+(s==='a'),b+(s==='b'))===s;
+  const side=s=>`<div class="side ${s}"><h3>${SIDE[s]}${saca===s?`<span class="saque"><i class="bola${trocou?' troca':''}"></i>saque</span>`:''}</h3>${volei&&temJogos?`<div class="jogos"><b>${jogos[s]}</b>${jogos[s]===1?'jogo':'jogos'}</div>`:''}<div class="streak">${decide(s)?'<b class="decide">Ponto do jogo</b>':S.st[s]?S.st[s]+(S.st[s]>1?' vitórias seguidas':' vitória seguida'):'sem vitória ainda'}</div><div class="big">${s==='a'?a:b}</div><div class="pts">${sp().btn.map(v=>`<button data-act="add:${s}:${v}">+${v}</button>`).join('')}<button class="minus" data-act="minus:${s}" aria-label="Tirar ponto do ${SIDE[s]}">−</button></div></div>`;
+  const rule=t>0?`${sp().n} até ${t} ${sp().unit}${by2()?', vira de 2':''}`:`${sp().n}, placar livre`,md=volei&&md3()?' · melhor de 3':'';
   const cnt=id=>{const n=cur.filter(e=>e.pid===id).length;return n?n+(n>1?' lances':' lance'):''};
   const team=s=>`<ul class="${s}">${(s==='a'?S.A:S.B).map(id=>`<li><button class="pl" data-act="pl:${id}"><span>${nm(id)}</span><em>${cnt(id)}</em></button></li>`).join('')||'<li class="empty">Sem jogadores</li>'}</ul>`;
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
@@ -502,8 +507,8 @@ function vJogo(){
   <div class="board">${side('a')}${side('b')}</div>
   <div class="lados"><button class="btn sm" data-act="lado">⇄ Trocar de lado</button><button class="btn sm moeda" data-act="moeda">Cara ou coroa</button>${botaoSom()}</div>
   ${durS()?`<div class="clock"><b id="clk">${fmt(clockLeft())}</b><button class="btn sm dark" data-act="clk">${S.clk.run?'Pausar':'Iniciar'}</button><button class="btn sm" data-act="clkr">Zerar</button></div>`:''}
-  <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
-  ${jogos.a||jogos.b||md3()?`<p class="serie"><b>${md3()?'Melhor de 3':'Jogos com estes times'}</b> ${serieTxt(jogos)}</p>`:''}
+  <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}${md}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
+  ${temJogos&&!volei?`<p class="serie"><b>${md3()?'Melhor de 3':'Jogos com estes times'}</b> ${serieTxt(jogos)}</p>`:''}
   ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><button class="btn" data-act="fin:${w}">Confirmar resultado</button></div>`:
   `<div class="row"><button class="btn lime big-btn" data-act="finq">Terminar partida</button>${a||b?'<button class="btn big-btn" data-act="zplacar">Zerar placar</button>':''}</div>`}
   <h2>Em quadra <small class="adm"><button class="btn sm" data-act="sair">Alguém vai descansar?</button></small></h2>

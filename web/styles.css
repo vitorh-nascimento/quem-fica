@@ -48,7 +48,14 @@ a.btn{color:inherit;display:grid;place-items:center;text-decoration:none;text-al
 .side{padding:12px 12px 14px;color:var(--on);display:grid;justify-items:center;gap:4px;position:relative}
 .side.a{background:var(--a)}.side.b{background:var(--b)}
 .side h3{margin:0;font:700 18px/1 'Barlow Condensed',sans-serif}
-.streak{font-size:13px;min-height:20px}
+.streak{font-size:13px;height:20px;line-height:20px;white-space:nowrap}
+/* vôlei, como na TV: saque, jogos vencidos e ponto do jogo */
+.saque{display:inline-flex;align-items:center;gap:4px;margin-left:7px;font:600 13px/1 'Barlow',sans-serif;vertical-align:1px}
+.bola{width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc400 65%);box-shadow:0 0 0 1.5px #10131a59}
+.jogos{position:absolute;right:7px;top:62px;min-width:32px;padding:4px 3px 3px;border-radius:8px;background:#00000040;text-align:center;font-size:11px;line-height:1.1}
+.jogos~.big{padding-right:36px}
+.jogos b{display:block;font:800 22px/1 'Barlow Condensed',sans-serif}
+.decide{display:inline-block;padding:0 9px;border-radius:7px;background:var(--lime);color:#10131a;vertical-align:top}
 .big{font:800 clamp(76px,22vw,104px)/.9 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 .pts{display:flex;gap:6px;width:100%}
 .pts button{flex:1;min-height:52px;border-radius:14px;background:#0000002e;color:var(--on);font:800 22px 'Barlow Condensed',sans-serif}

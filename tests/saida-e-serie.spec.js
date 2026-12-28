@@ -137,7 +137,7 @@ test('melhor de 3: mesmos times, placar zerado, 2 vitórias fecham e valem 1 na 
   await expect(sheet(page)).toContainText('Laranja 1 × 0 Azul');
   await act(page, 'finde').click();
   await expect(page.locator('.side.a .big')).toHaveText('0');
-  await expect(page.locator('.serie')).toContainText('Laranja 1 × 0 Azul');
+  await expect(page.locator('.jogos b')).toHaveText(['1', '0']);
   let s = await state(page);
   expect([s.A, s.B, s.Q, s.st]).toEqual([[1, 2], [3, 4], [5, 6], { a: 0, b: 0 }]);
   await vence(page, 'b');
@@ -149,7 +149,7 @@ test('melhor de 3: mesmos times, placar zerado, 2 vitórias fecham e valem 1 na 
   s = await state(page);
   expect(s.h).toHaveLength(3);
   expect([s.A, s.B, s.Q, s.st]).toEqual([[1, 2], [5, 6], [3, 4], { a: 1, b: 0 }]);
-  await expect(page.locator('.serie')).toContainText('Laranja 0 × 0 Azul');
+  await expect(page.locator('.jogos b')).toHaveText(['0', '0']);
 });
 
 test('melhor de 3: alguém para depois do 1º jogo e a contagem continua', async ({ page }) => {
@@ -160,7 +160,7 @@ test('melhor de 3: alguém para depois do 1º jogo e a contagem continua', async
   await expect(sheet(page)).toContainText('Laranja 1 × 0 Azul');
   await act(page, 'finde').click();
   expect((await state(page)).B).toEqual([3, 5]);
-  await expect(page.locator('.serie')).toContainText('Laranja 1 × 0 Azul');
+  await expect(page.locator('.jogos b')).toHaveText(['1', '0']);
 });
 
 test('melhor de 3: revanche sem ninguém na fila começa outra contagem', async ({ page }) => {
@@ -168,7 +168,7 @@ test('melhor de 3: revanche sem ninguém na fila começa outra contagem', async 
   await vence(page, 'a');
   await expect(sheet(page)).toContainText('Fechou a melhor de 3');
   await act(page, 'finok').click();
-  await expect(page.locator('.serie')).toContainText('Laranja 0 × 0 Azul');
+  await expect(page.locator('.jogos b')).toHaveText(['0', '0']);
 });
 
 test('zerar placar: mesmos times, nada salvo', async ({ page }) => {
@@ -233,7 +233,7 @@ test('melhor de 3: quem parou e voltou pra fila não apaga a contagem', async ({
   await act(page, 'step:placar').click();
   const s = await state(page);
   expect([s.fora, s.Q]).toEqual([[], [6, 4]]);
-  await expect(page.locator('.serie')).toContainText('Laranja 1 × 0 Azul');
+  await expect(page.locator('.jogos b')).toHaveText(['1', '0']);
 });
 
 test('repetir os times: a sequência é de quem venceu a última', async ({ page }) => {
@@ -319,4 +319,57 @@ test('um descansa 1 partida e o outro para por hoje, no mesmo toque', async ({ p
   await act(page, 'finok').click();
   const s = await state(page);
   expect([s.B, s.Q, s.fora]).toEqual([[5, 6], [7, 3], [4]]);
+});
+
+/* ---------- placar de vôlei, como na TV ---------- */
+const lado = (page, s) => page.locator(`.side.${s}`);
+const lances = (a, b) => [...Array(a).fill('a'), ...Array(b).fill('b')].map((side, i) => ({ id: i + 1, m: 1, sc: true, side, v: 1, k: 'pt', pid: null, t: '10:00' }));
+const placarEm = (page, a, b, mais = {}) => jogo(page, { A: [1, 2], B: [3, 4], ev: lances(a, b), eid: a + b + 1, tgt: { volei: 15 }, by2: { volei: true }, ...mais });
+
+test('vôlei: a bolinha fica com quem fez o último ponto, e volta ao desfazer', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], tgt: { volei: 15 } });
+  await expect(page.locator('.bola')).toHaveCount(0); // 0 × 0: o app não sabe quem começa
+  await ponto(page, 'a');
+  await expect(lado(page, 'a')).toContainText('saque');
+  await ponto(page, 'b');
+  await expect(lado(page, 'b')).toContainText('saque');
+  await expect(page.locator('.bola')).toHaveCount(1);
+  await act(page, 'lado').click();
+  await expect(lado(page, 'b')).toContainText('saque');
+  await act(page, 'undo').click();
+  await expect(lado(page, 'a')).toContainText('saque');
+  await ponto(page, 'b');
+  await act(page, 'minus:b').click();
+  await expect(lado(page, 'a')).toContainText('saque');
+});
+
+for (const [a, b, by2, tgt, quem] of [[14, 13, true, 15, 'a'], [14, 14, true, 15, ''], [15, 14, true, 15, 'a'], [14, 14, false, 15, 'ab'], [13, 12, true, 15, ''], [14, 13, true, 0, '']])
+  test(`vôlei: ponto do jogo em ${a} × ${b}, ${tgt ? 'até ' + tgt : 'placar livre'}${by2 ? ', vira de 2' : ''}`, async ({ page }) => {
+    await placarEm(page, a, b, { by2: { volei: by2 }, tgt: { volei: tgt } });
+    for (const s of ['a', 'b']) await expect(lado(page, s).locator('.decide')).toHaveCount(quem.includes(s) ? 1 : 0);
+  });
+
+test('placar de TV é só do vôlei: futevôlei continua igual', async ({ page }) => {
+  await placarEm(page, 14, 3, { sp: 'futevolei', tgt: { futevolei: 15 }, by2: {}, md: { futevolei: 3 },
+    evs: [{ id: 'e1', n: 'Vôlei de quinta', sp: 'futevolei', rep: true, dow: 4, date: '', t: '19:00', f: '21:00', loc: 'Quadra', addr: '', vagas: 0, pay: 'free', val: 0, mval: 0, prazo: 6, min: 4, paid: {} }] });
+  await expect(page.locator('.side.a .big')).toHaveText('14');
+  await expect(page.locator('.bola, .decide, .jogos')).toHaveCount(0);
+  await expect(page.locator('.serie')).toContainText('Laranja 0 × 0 Azul');
+});
+
+test('placar de vôlei cabe em 320 px sem empurrar o +1', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await placarEm(page, 13, 12, { md: { volei: 3 }, h: [{ a: [1, 2], b: [3, 4] }], ev: lances(13, 12).map(e => ({ ...e, m: 2 })) });
+  const antes = await act(page, 'add:a:1').boundingBox();
+  await ponto(page, 'a');
+  await expect(lado(page, 'a').locator('.decide')).toBeVisible();
+  const depois = await act(page, 'add:a:1').boundingBox();
+  expect(depois.y).toBe(antes.y);
+  const bate = await page.evaluate(() => {
+    const s = document.querySelector('.side.a'), r = document.createRange(), q = x => x.getBoundingClientRect();
+    r.selectNodeContents(s.querySelector('.big'));
+    const n = q(r), j = q(s.querySelector('.jogos')), h = q(s.querySelector('h3')), c = q(s);
+    return { numero: n.right > j.left, nome: h.left < c.left || h.right > c.right, tela: document.documentElement.scrollWidth > innerWidth };
+  });
+  expect(bate).toEqual({ numero: false, nome: false, tela: false });
 });

@@ -441,7 +441,7 @@ test('membro marcando o placar: faz a melhor de 3 sem gravar campo de organizado
   await expect(sheet(page)).toContainText('Laranja 1 × 0 Azul');
   await expect(sheet(page).getByRole('button', { name: 'Alguém vai descansar?' })).toHaveCount(0);
   await sheet(page).getByRole('button', { name: 'Próximo jogo, mesmos times' }).click();
-  await expect(page.locator('.serie')).toContainText('Laranja 1 × 0 Azul');
+  await expect(page.locator('.jogos b')).toHaveText(['1', '0']);
   // as regras do banco só deixam quem marca mexer em A, B, Q, st, m e clk
   const mudou = await page.evaluate(d => { const S = ENVIOS.at(-1); return ['present', 'fora', 'md', 'A', 'B', 'Q', 'st'].filter(k => JSON.stringify(S[k]) !== JSON.stringify(d[k] ?? [])); }, dados);
   expect(mudou).toEqual([]);
