@@ -627,6 +627,18 @@ function removeButton(id){
   if(u===QF().group.dono)return'<p class="explain" style="margin-top:8px">É quem criou o grupo: não dá pra tirar.</p>';
   return`<button class="btn" style="width:100%;margin-top:8px" data-act="kick:${u}">Tirar do grupo</button>`;
 }
+/* convidado: "Tirar" direto na lista. Quem entrou pelo link do jogo sai também do grupo */
+function tiraBtn(id,ev){
+  const u=ownerOfPid(id);
+  return`<button class="btn sm" data-act="${u&&u!==QF().user.uid?'kick:'+u:`delp:${id}${ev?':'+ev:''}`}" aria-label="Tirar ${nm(id)}">Tirar</button>`;
+}
+/* mesmo nome no mesmo jogo é o mesmo convidado de antes, a não ser que ele já esteja em `ocupados` (aí é outra pessoa) */
+function addGuest(n,ev,ocupados){
+  const k=s=>s.trim().toLocaleLowerCase('pt-BR');
+  const velho=S.players.find(p=>isV(p)&&p.vev===ev&&k(p.n)===k(n)&&!ocupados.includes(p.id)&&!ownerOfPid(p.id));
+  if(velho)return velho.id;
+  const id=S.nid++;S.players.push({id,n,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0,v:true,vev:ev,d:today()});return id;
+}
 function openKick(uid){
   const m=QF().group.perfis[uid]||{},pid=m.pid&&S.players.some(p=>p.id===m.pid)?m.pid:0;
   openSheet('Tirar do grupo',`<h3>Tirar ${esc(nomeDe(m))}?</h3><p>Essa pessoa deixa de ver os jogos do grupo. O link de convite muda, e o antigo para de funcionar.</p>
@@ -691,11 +703,15 @@ function grupoPessoas(){
   // entrou pelo convite e ainda não está ligado a um nome da lista
   if(nuvem)g.membros.filter(u=>!todos.some(p=>p.id===(g.perfis[u]||{}).pid)&&!(g.perfis[u]||{}).visitante).forEach(u=>{const n=nomeDe(g.perfis[u]),eu=u===C.user.uid;
     itens.push(linha(n.charAt(0),esc(n)+(eu?' (você)':''),'sem jogador ligado',eu?'pickme':adm&&u!==g.dono?'memb:'+u:'',selo(u)))});
+  // convidados não são do grupo: só quem organiza vê, pra poder tirar
+  const conv=adm?S.players.filter(isV).sort(byName).map(p=>{const e=evById(p.vev),fu=furosOf(p.id);
+    return linha(p.n.charAt(0),esc(p.n),[e?esc(e.n):'jogo que não existe mais',fu?`<span class="furo">${fu} falta${fu>1?'s':''}</span>`:''].filter(Boolean).join(' · '),'editp:'+p.id,tiraBtn(p.id))}):[];
   const msg=nuvem?`Entra no grupo ${g.nome} no Quem Fica pra confirmar presença nos jogos: ${C.inviteUrl()}`:'';
   return`${joinNote()}${nuvem&&adm?`<div class="grid2"><button class="btn" data-act="copylink">Copiar link</button><a target="_blank" rel="noopener" class="btn lime" href="https://wa.me/?text=${encodeURIComponent(msg)}">Convidar no WhatsApp</a></div>`:''}
   ${adm?'<button class="btn dark" style="width:100%;margin-top:8px" data-act="newp">+ Novo jogador</button>':''}
   <ul class="list mem roster" style="margin-top:10px">${itens.join('')||`<li class="empty">${adm?'Ninguém cadastrado ainda. Toque em “+ Novo jogador”.':'Quem organiza ainda não cadastrou ninguém.'}</li>`}</ul>
-  <p class="explain" style="margin-top:8px">${adm?(nuvem?'Toque numa pessoa pra editar, dar ou tirar adm, ou remover.':'Toque numa pessoa pra editar ou remover.'):'Toque no seu nome pra mudar sua posição em cada esporte.'}</p>`;
+  <p class="explain" style="margin-top:8px">${adm?(nuvem?'Toque numa pessoa pra editar, dar ou tirar adm, ou remover.':'Toque numa pessoa pra editar ou remover.'):'Toque no seu nome pra mudar sua posição em cada esporte.'}</p>
+  ${conv.length?`<h2>Convidados <small>${conv.length}</small></h2><p class="explain">Entraram só pra um jogo. Não vem mais? Toque em Tirar.</p><ul class="list mem convs" style="margin-top:10px">${conv.join('')}</ul>`:''}`;
 }
 function grupoRanking(){
   const sp0=S.sp;S.sp=grpSp;const stats=vStats();S.sp=sp0;
@@ -908,7 +924,7 @@ function openMark(e){
   const lab={vai:'Vai',espera:'Na espera',nao:'Não vai','':'Sem resposta'},keep=sheet.firstElementChild?sheet.firstElementChild.scrollTop:0;
   openSheet('Marcar presença',`<h3>Quem vai no ${esc(e.n)}?</h3><p>Toque pra alternar entre vai, não vai e sem resposta. ${e.vagas>0?`Lotou? Vai pra espera. ${e.conf.length} de ${e.vagas} confirmados.`:`${e.conf.length} confirmados, sem limite de vagas.`}</p>
   <form class="evf" id="vf" style="margin-bottom:10px"><input type="hidden" id="vf-e" value="${e.id}"><label class="w">Convidado (quem não é do grupo)<input id="vf-n" maxlength="24" placeholder="Nome do convidado" autocomplete="off"></label><div class="acts"><button class="btn lime" type="submit">Adicionar convidado</button></div></form>
-  ${S.players.length?`<ul class="list ci">${[...S.players].filter(p=>!isV(p)||p.vev===e.id).sort(byName).map(p=>{const st=markState(e,p.id);return`<li><button class="mk ${st}" data-act="mk:${e.id}:${p.id}"><span>${esc(p.n)}</span><em>${lab[st]}</em></button></li>`}).join('')}</ul>`:'<p class="empty">Cadastre a galera na aba Grupo primeiro.</p>'}
+  ${S.players.length?`<ul class="list ci">${[...S.players].filter(p=>!isV(p)||p.vev===e.id).sort(byName).map(p=>{const st=markState(e,p.id);return`<li${isV(p)?' class="cv"':''}><button class="mk ${st}" data-act="mk:${e.id}:${p.id}"><span>${esc(p.n)}${isV(p)?' <small>convidado</small>':''}</span><em>${lab[st]}</em></button>${isV(p)?tiraBtn(p.id,e.id):''}</li>`}).join('')}</ul>`:'<p class="empty">Cadastre a galera na aba Grupo primeiro.</p>'}
   <button class="btn dark" style="width:100%;margin-top:12px" data-act="close">Pronto</button>`);
   if(sheet.firstElementChild)sheet.firstElementChild.scrollTop=keep;
 }
@@ -1197,7 +1213,7 @@ function vPresenca(e){
     <h2>Confirmados <small>${e.conf.length}</small></h2>${lst(e.conf,1,e.pay!=='free')}
     ${e.wait.length?`<h2>Lista de espera <small>${e.wait.length}</small></h2>${lst(e.wait,1)}`:''}
     ${e.no.length?`<h2>Não vão <small>${e.no.length}</small></h2>${lst(e.no,0)}`:''}
-    ${inGroup?(()=>{const sem=S.players.filter(p=>!markState(e,p.id)).sort(byName).map(p=>p.id);return sem.length?`<h2>Sem resposta <small>${sem.length}</small></h2>${lst(sem,0)}`:''})():''}
+    ${inGroup?(()=>{const sem=S.players.filter(p=>!isV(p)&&!markState(e,p.id)).sort(byName).map(p=>p.id);return sem.length?`<h2>Sem resposta <small>${sem.length}</small></h2>${lst(sem,0)}`:''})():''}
     <details class="more"><summary>Local, regras e mais</summary>
     <div class="addr"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span><b>${esc(e.loc)}</b>${esc(addrTxt(e)||(mapLink(e)?'Ponto salvo no Maps':'Sem endereço cadastrado'))}</span><a target="_blank" rel="noopener" class="btn sm" href="${esc(mapUrl(e))}">Abrir no mapa</a></div>
     <a target="_blank" rel="noopener" class="btn linkb" style="margin-top:10px" href="${esc(gcal(e))}">Adicionar ao Google Agenda</a>
@@ -1309,12 +1325,13 @@ document.addEventListener('click',ev=>{
     case'memb':openMember(x);return;
     case'nick':openNick();return;
     case'admin':closeSheet();QF().setAdmin(x,y==='1');return;
-    case'kick':openKick(x);return;
+    case'kick':sheetRefresh=null;openKick(x);return;
     case'kickok':{closeSheet();const m=QF().group.perfis[x]||{},nome=esc(nomeDe(m));
       if(y==='1'&&m.pid){delPlayer(m.pid);save()}
       QF().removeMember(x).then(()=>{S.toast=`${nome} saiu do grupo. O link de convite mudou: mande o novo pra quem ainda vai entrar.`;render()}).catch(e=>{console.error(e);S.toast='Não deu pra tirar do grupo. Confira a internet e tente de novo.';render()});return}
-    case'delp':openConfirm('Tirar da lista?',`${nm(+x)} sai da lista, dos times e das presenças. O histórico das partidas continua.`,'delpok:'+x,'Tirar');return;
-    case'delpok':{closeSheet();const id=+x,nome=nm(id);const u=ownerOfPid(id);if(u&&u===QF().user.uid)QF().pickPid(null);delPlayer(id);S.toast=`${nome} saiu da lista.`;break}
+    case'delp':sheetRefresh=null;openConfirm('Tirar da lista?',`${nm(+x)} sai da lista, dos times, das presenças e do ranking. As partidas antigas continuam guardadas, mas sem esse nome. Não dá pra desfazer.`,`delpok:${x}${y?':'+y:''}`,'Tirar');return;
+    case'delpok':{closeSheet();const id=+x,nome=nm(id);const u=ownerOfPid(id);if(u&&u===QF().user.uid)QF().pickPid(null);delPlayer(id);S.toast=`${nome} saiu da lista.`;
+      const e=y&&evById(y);if(e){save();render();derive(e);openMark(e);return}break}
     case'me':{const e=evById(x),pid=QF().myPid();if(!e||!pid)break;if(isCx(e)){S.toast='Esse jogo foi cancelado.';break}derive(e);const cur=markState(e,pid);
       if(y==='vai'){if(cur==='vai'||cur==='espera')break;setPres(e,pid,'vai')}
       else{if(cur==='nao')break;const late=cur==='vai'&&pastDeadline(e);if(late)S.toast='Você desistiu depois do prazo: conta como falta.';setPres(e,pid,'nao',late)}
@@ -1513,11 +1530,11 @@ document.addEventListener('submit',ev=>{
   if(ev.target.id==='prf'){ev.preventDefault();const a=+$('pr-a').value,b=+$('pr-b').value,t=$('pr-t').value;closeSheet();if(a!==b){S.pairs=S.pairs||[];S.pairs.push({a,b,t})}save();render();return}
   if(ev.target.id==='vf'){ev.preventDefault();
     const n=$('vf-n').value.trim(),e=evById($('vf-e').value);if(!n||!e)return;
-    const nid=S.nid++;S.players.push({id:nid,n,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0,v:true,vev:e.id,d:today()});
-    derive(e);setPres(e,nid,'vai');save();openMark(evById(e.id));return}
+    derive(e);const nid=addGuest(n,e.id,[...e.conf,...e.wait]);
+    setPres(e,nid,'vai');save();openMark(evById(e.id));return}
   if(ev.target.id==='gst'){ev.preventDefault();
     const n=$('gst-n').value.trim();if(!n||!liveEv())return;
-    const id=S.nid++;S.players.push({id,n,l:3,p:'',g:'',fx:false,mensal:false,mok:true,furos:0,v:true,vev:S.live,d:today()});
+    const id=addGuest(n,S.live,S.present);
     closeSheet();S.toast=`${esc(n)} entrou no jogo como convidado.`;togglePres(id);return}
   if(ev.target.id!=='pf')return;ev.preventDefault();
   const n=$('pf-n').value.trim();if(!n)return;

@@ -181,6 +181,8 @@ button,a,label,.chip{-webkit-user-select:none;user-select:none;-webkit-touch-cal
 .cib{width:100%;display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;background:color-mix(in srgb,var(--lime) 35%,var(--app));text-align:left;font-weight:600}
 .cib em{font-style:normal;font-size:13px}
 .mk{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:46px;padding:0 12px;border-radius:12px;background:var(--soft);font-weight:600;text-align:left}
+.ci .cv{display:flex;align-items:center;gap:6px}.cv .btn{flex:none}
+.mk small{font-weight:400;color:var(--mute)}
 .mk em{font-style:normal;font-size:13px;font-weight:600;color:var(--mute)}
 .mk.vai{background:color-mix(in srgb,var(--lime) 45%,var(--app))}.mk.vai em{color:inherit}
 .mk.espera{background:var(--ld14)}.mk.espera em{color:inherit}
