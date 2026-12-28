@@ -430,6 +430,32 @@ test('membro marcando o placar: cada ponto fica com quem fez, mesmo com a nuvem 
   await expect.poll(lances).toEqual(quer.slice(0, 2));
 });
 
+test('membro marcando o placar: faz a melhor de 3 sem gravar campo de organizador; tirar gente do jogo não aparece', async ({ page }) => {
+  const dados = { ...DADOS, sp: 'volei', per: 1, m: 1, eid: 1, md: { volei: 3 }, tgt: { volei: 1 }, by2: { volei: false }, live: 'emeu', present: [1, 2], A: [1], B: [2], Q: [], st: { a: 0, b: 0 }, clk: { left: 0, run: false, at: 0 } };
+  await abre(page, false, dados, `C.group.marcador='u-eu';window.ENVIOS=[];C.push=S=>ENVIOS.push(JSON.parse(JSON.stringify(S)));`);
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await page.locator('.steps [data-act="step:placar"]').click();
+  await expect(page.getByRole('button', { name: 'Alguém vai sair?' })).toHaveCount(0);
+  await page.locator('[data-act="add:a:1"]').click();
+  await sheet(page).locator('[data-act="who:1"]').click();
+  await expect(sheet(page)).toContainText('Laranja 1 × 0 Azul');
+  await expect(sheet(page).getByRole('button', { name: 'Alguém vai sair?' })).toHaveCount(0);
+  await sheet(page).getByRole('button', { name: 'Próximo jogo, mesmos times' }).click();
+  await expect(page.locator('.serie')).toContainText('Laranja 1 × 0 Azul');
+  // as regras do banco só deixam quem marca mexer em A, B, Q, st, m e clk
+  const mudou = await page.evaluate(d => { const S = ENVIOS.at(-1); return ['present', 'fora', 'md', 'A', 'B', 'Q', 'st'].filter(k => JSON.stringify(S[k]) !== JSON.stringify(d[k] ?? [])); }, dados);
+  expect(mudou).toEqual([]);
+});
+
+test('sair do grupo: deixa também de ser organizador no banco', async ({ page }) => {
+  const g = { nome: 'Vôlei', dono: 'u-org', admins: ['u-org', 'u-eu'], membros: ['u-org', 'u-eu'], perfis: { 'u-org': { nome: 'Org' }, 'u-eu': { nome: 'Bia' } }, convite: 'x', dados: DADOS };
+  await abreNuvem(page, '/', { 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' } }, 'grupos/g1': g }, { uid: 'u-eu', displayName: 'Bia', email: '' });
+  await page.waitForFunction(() => window.QF_CLOUD && QF_CLOUD.status === 'ready');
+  await page.evaluate(() => QF_CLOUD.leave());
+  const saiu = await page.evaluate(() => GRAVOU.find(x => x[0] === 'update' && x[1] === 'grupos/g1' && 'membros' in x[2]));
+  expect(saiu[2]).toMatchObject({ membros: 'u-eu', admins: 'u-eu' });
+});
+
 /* cloud.js de verdade, com os módulos do Firebase trocados por um banco de mentira na página:
    BANCO = {caminho: dados}; GRAVOU = o que o app mandou gravar */
 const SDK = {
@@ -450,6 +476,15 @@ async function abreNuvem(page, url, banco, eu) {
   await page.route('https://www.gstatic.com/**', r => r.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: SDK[/firebase-(\w+)\.js/.exec(r.request().url())[1]] }));
   await page.goto(url);
 }
+
+for (const [quem, admins, limpa] of [['organizador', ['u-eu', 'u-saiu'], true], ['membro', ['u-org', 'u-saiu'], false]])
+  test(`quem saiu e ficou como organizador: ${quem} ${limpa ? 'limpa a lista ao abrir' : 'não tenta gravar'}`, async ({ page }) => {
+    const g = { nome: 'Vôlei', dono: admins[0], admins, membros: ['u-org', 'u-eu'], perfis: { 'u-org': { nome: 'Org' }, 'u-eu': { nome: 'Bia' } }, convite: 'x', dados: DADOS };
+    await abreNuvem(page, '/', { 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' } }, 'grupos/g1': g }, { uid: 'u-eu', displayName: 'Bia', email: '' });
+    await page.waitForFunction(() => window.QF_CLOUD && QF_CLOUD.status === 'ready');
+    const envios = await page.evaluate(() => GRAVOU.filter(x => x[0] === 'update' && 'admins' in x[2]).map(x => x[2]));
+    expect(envios).toEqual(limpa ? [{ admins: 'u-saiu' }] : []);
+  });
 
 test('convite desativado: a tela avisa que o link não vale mais', async ({ page }) => {
   await abreNuvem(page, '/?c=velho', { 'convites/velho': { gid: 'g1', desativado: true } });

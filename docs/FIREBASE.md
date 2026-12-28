@@ -140,6 +140,16 @@ A solução é fazer o login passar pelo próprio domínio do app:
 3. No Google Cloud Console (**APIs e serviços › Credenciais › cliente OAuth "Web client"**),
    adicione em **URIs de redirecionamento autorizados**: `https://quem-fica-app.vercel.app/__/auth/handler`.
 
+### Endereço do Firebase Hosting (quem-fica.web.app)
+
+O `firebase.json` já publica a pasta `web/` com os mesmos cabeçalhos do `vercel.json`. Mudou um, mude o outro.
+
+1. No [Google Cloud Console](https://console.cloud.google.com/apis/credentials?project=quem-fica), abra o cliente OAuth "Web client" e adicione em **URIs de redirecionamento autorizados**: `https://quem-fica.web.app/__/auth/handler`. Não apague os que já estão lá. Sem isso, o Google recusa o login nesse endereço (`redirect_uri_mismatch`, conferido em 28/12/2026).
+2. Publique: `npx.cmd firebase-tools deploy --only hosting`. Isso não mexe na Vercel nem no banco.
+3. No celular, abra https://quem-fica.web.app, entre com o Google e abra um convite.
+
+O domínio já está autorizado no login e a chave já aceita esse endereço. A Vercel publica sozinha a cada merge na `main`; o Firebase Hosting, só com o comando do passo 2.
+
 ## 7. Conferir
 
 1. Faça o deploy na Vercel e abra o app.

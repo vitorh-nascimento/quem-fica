@@ -468,7 +468,7 @@ test('montar times na mão e ver as partidas do grupo e da pessoa', async ({ pag
   await act(page, 'finq').click();
   await act(page, 'fw:b').click();
   await act(page, 'fok').click();
-  await sheet(page).getByRole('button', { name: /^Só finalizar/ }).click();
+  await sheet(page).getByRole('button', { name: 'Salvar e manter os mesmos times' }).click();
   await act(page, 'tab:galera').click();
   await act(page, 'grpseg:partidas').click();
   await expect(page.locator('.partidas li')).toContainText('venceu Azul');

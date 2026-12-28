@@ -229,7 +229,8 @@ async function boot() {
     const uid = C.user.uid, gid = C.gid;
     stop(); // para de escutar antes de sair, senão a perda de acesso vira aviso de erro
     try {
-      await updateDoc(doc(db, 'grupos', gid), { membros: arrayRemove(uid), [`perfis.${uid}`]: deleteField() });
+      // sai também da lista de quem organiza: senão continuaria podendo gravar no grupo
+      await updateDoc(doc(db, 'grupos', gid), { membros: arrayRemove(uid), admins: arrayRemove(uid), [`perfis.${uid}`]: deleteField() });
       await setDoc(doc(db, 'usuarios', uid), { grupos: arrayRemove(gid), atual: deleteField() }, { merge: true });
     } catch (e) {
       console.error(e); C.error = 'Não deu pra sair do grupo. Confira a internet e tente de novo.';
@@ -348,6 +349,9 @@ async function boot() {
       const g = s.data();
       C.group = { nome: g.nome, dono: g.dono, admins: g.admins || [], membros: g.membros || [], perfis: g.perfis || {}, convite: g.convite, marcador: g.marcador || null };
       C.core = g.dados || {};
+      // versões antigas deixavam em admins quem saiu do grupo: com o convite, a pessoa voltaria como organizadora
+      const sobra = C.group.admins.filter(a => !C.group.membros.includes(a));
+      if (sobra.length && C.isAdmin() && !s.metadata.fromCache && !s.metadata.hasPendingWrites) updateDoc(gref, { admins: arrayRemove(...sobra) }).catch(e => console.error(e));
       if ((C.nomes = C.nomes || {})[gid] !== g.nome) { C.nomes[gid] = g.nome; setDoc(doc(db, 'usuarios', C.user.uid), { nomes: { [gid]: g.nome } }, { merge: true }).catch(() => {}); }
       got.g = true; fire('core');
     }, err => {

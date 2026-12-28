@@ -303,3 +303,37 @@ test('presença: cada um só a própria, e pequena', async () => {
   await pode('anon-ze', [k, { r: { 2: vai } }]);
   await nega('novo', [k, { r: { 2: vai, 4: vai } }]);
 });
+
+test('saída: organizador sai também da lista de quem organiza, membro comum sai como sempre', async () => {
+  const { g, p } = await grupo(), { bia, ...perfisSemBia } = g.perfis;
+  const doisAdm = { ...g, admins: ['org', 'bia'] };
+  const semBia = { ...g, admins: ['org'], membros: g.membros.filter(x => x !== 'bia'), perfis: perfisSemBia };
+  await pode('org', [p, doisAdm]);
+  await pode('bia', [p, semBia]); // organizadora
+  await nega('bia', [p, { ...semBia, nome: 'Outro' }]); // já não manda no grupo
+  const outro = await grupo();
+  await pode('bia', [outro.p, { ...semBia, convite: outro.g.convite }]); // membro comum: admins não muda
+});
+
+test('ex-organizador que ficou em admins não lê nem grava nada', async () => {
+  const { g, p, dias } = await grupo(), { bia, ...perfis } = g.perfis;
+  const antigo = { ...g, admins: ['org', 'bia'], membros: g.membros.filter(x => x !== 'bia'), perfis };
+  await pode('owner', [p, antigo]);
+  assert.equal(await le('bia', p), 403);
+  await nega('bia', [p, { ...antigo, nome: 'Outro' }]);
+  await nega('bia', [p, { ...antigo, membros: [...antigo.membros, 'bia'] }]); // nem se põe de volta sem convite
+  await nega('bia', [`${dias}/${HOJE}`, { ev: [], h: [partida(2)] }]);
+  await nega('bia', [`${p}/presencas/e1@${HOJE}`, { r: { 1: { s: 'vai', at: 1 } } }]);
+  await nega('bia', [`convites/novo${g.convite}`, { gid: p.split('/')[1], nome: 'Vôlei' }]);
+  await pode('org', [p, { ...antigo, admins: ['org'] }]); // a limpeza que o app faz sozinho
+});
+
+test('parar por hoje e melhor de 3: só quem organiza grava', async () => {
+  const { g, p } = await grupo();
+  const novo = comDados(g, { fora: [3], md: { volei: 3 } });
+  await nega('bia', [p, novo]);
+  await nega('anon-ze', [p, comDados(g, { fora: [3] })]); // nem quem marca o placar
+  await nega('anon-ze', [p, comDados(g, { md: { volei: 3 } })]);
+  await pode('org', [p, novo]);
+  await pode('anon-ze', [p, comDados(novo, { st: { a: 1, b: 0 }, m: 3 })]); // o placar segue funcionando com os campos novos
+});

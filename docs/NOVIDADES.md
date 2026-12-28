@@ -1,5 +1,18 @@
 # Novidades do Quem Fica
 
+## Versão 0.13 · 29 de dezembro de 2026
+
+- **Alguém vai sair?** Quem quiser parar de jogar sai dos times, da fila e dos sorteios do dia. Não conta falta, e a ordem dos outros não muda. Mudou de ideia? Toque em **Voltou**.
+- **Melhor de 3:** em **Regras › Cada confronto**. Os times só trocam quando alguém vence 2 jogos.
+- **Mesmos times de novo:** no fim da partida, **Salvar e manter os mesmos times** guarda o resultado e zera o placar.
+- **Zerar placar:** volta pra 0 × 0 sem salvar a partida.
+- **Fim automático:** chegou ao placar combinado, o fim da partida aparece sozinho. Nada é salvo antes de você confirmar.
+- **Animações e sons:** a plaquinha do placar vira a cada ponto, o apito toca no fim da partida e quando o tempo acaba, a moeda gira e os nomes chegam um a um no sorteio. Não quer barulho? Toque em **Som**, no Placar.
+- **Saiu do grupo, saiu de tudo:** quem organizava e saiu do grupo não consegue mais mexer nele.
+- **Como usar:** o app ganhou um guia, em **Grupo › Ajustes**. Quem abre pela primeira vez pode ver um exemplo com um toque.
+
+---
+
 ## Versão 0.12 · 25 de dezembro de 2026
 
 **Seu grupo mais protegido.** Você não precisa instalar nada: é só abrir o app com internet.

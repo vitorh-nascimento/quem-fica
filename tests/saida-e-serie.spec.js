@@ -1,0 +1,219 @@
+// Parar de jogar no meio do dia, melhor de 3 e zerar o placar (modo sem conta).
+const { test, expect } = require('@playwright/test');
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.QF_FIREBASE=null' }));
+  await page.clock.setFixedTime(new Date('2026-12-10T10:00:00'));
+  await page.goto('/');
+});
+const act = (page, a) => page.locator(`[data-act="${a}"]`).first();
+const sheet = page => page.locator('#sheet');
+const state = page => page.evaluate(() => { dispatchEvent(new Event('x')); return JSON.parse(localStorage.getItem('quemfica.v1')); });
+const NOMES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elisa', 'Felipe', 'Gabi', 'Hugo', 'Iris', 'Jonas'];
+
+/* jogo de hoje no placar, com esta situação. Jogador 1 = Ana, 2 = Bruno... */
+async function jogo(page, { A, B, Q = [], h = [], ...mais }) {
+  await page.evaluate(({ A, B, Q, h, mais, NOMES }) => {
+    const jog = (n, i) => ({ id: i + 1, n, l: 3, p: '', g: '', fx: false, mensal: false, mok: true, furos: 0 });
+    const pres = Object.fromEntries([...A, ...B, ...Q].map((id, i) => [id, { s: 'vai', at: i + 1 }]));
+    localStorage.setItem('quemfica.v1', JSON.stringify({
+      players: NOMES.map(jog), nid: 11, eid: 1, sp: 'volei', per: A.length, rule: 'fila', max: 0, tgt: { volei: 2, futebol: 2, basquete: 15, futevolei: 18 },
+      by2: { volei: false }, dur: { volei: 0 }, house: {}, pairs: [], mix: false, m: h.length + 1, st: { a: 0, b: 0 }, clk: { left: 0, run: false, at: 0 }, ev: [],
+      evs: [{ id: 'e1', n: 'Vôlei de quinta', sp: 'volei', rep: true, dow: 4, date: '', t: '19:00', f: '21:00', loc: 'Quadra', addr: '', vagas: 0, pay: 'free', val: 0, mval: 0, prazo: 6, min: 4, paid: {} }],
+      pres: { 'e1@2026-12-10': pres }, live: 'e1', dia: '2026-12-10', tab: 'agenda', step: 'placar', sf: 'hoje', stat: 'pt', noInstall: true,
+      present: [...A, ...B, ...Q], A, B, Q, h: h.map((x, i) => ({ m: h.length - i, sp: 'volei', sa: 2, sb: 0, w: 'a', q: [], d: '2026-12-10', jg: 'e1', ...x })), ...mais,
+    }));
+    Storage.prototype.setItem = () => {};
+  }, { A, B, Q, h, mais, NOMES });
+  await page.reload();
+  await page.getByRole('button', { name: /Vôlei de quinta/ }).click();
+  await act(page, 'step:placar').click();
+}
+const ponto = async (page, lado) => { await act(page, `add:${lado}:1`).click(); await sheet(page).locator('[data-act^="who:"]').first().click(); };
+const vence = async (page, lado) => { await ponto(page, lado); await ponto(page, lado); };
+async function marcaSaida(page, ...ids) {
+  for (const id of ids) await act(page, `saix:${id}`).click();
+  await act(page, 'sairok').click();
+}
+
+test('chegou no placar da regra: o fim aparece sozinho, e voltar não salva nada', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6] });
+  await ponto(page, 'a');
+  await expect(sheet(page)).not.toHaveClass(/on/);
+  await ponto(page, 'a');
+  await expect(sheet(page)).toContainText('Laranja venceu 2 × 0');
+  expect((await state(page)).h).toHaveLength(0);
+  await sheet(page).getByRole('button', { name: 'Voltar ao jogo' }).click();
+  await act(page, 'minus:a').click();
+  await expect(page.locator('.side.a .big')).toHaveText('1');
+});
+
+test('sai no fim da partida: ela conta pra quem saiu, e a fila anda na mesma ordem', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6, 7] });
+  await vence(page, 'a');
+  await act(page, 'sair:fim').click();
+  await marcaSaida(page, 3); // do time que perdeu
+  await expect(sheet(page)).toContainText('Para por hoje');
+  await act(page, 'finok').click();
+  const s = await state(page);
+  expect(s.h[0].b).toEqual([3, 4]);
+  expect([s.A, s.B, s.Q]).toEqual([[1, 2], [5, 6], [7, 4]]);
+  expect(s.fora).toEqual([3]);
+  expect(s.present).not.toContain(3);
+  expect(s.pres['e1@2026-12-10'][3]).toEqual({ s: 'vai', at: 3 }); // sem falta
+});
+
+test('sai alguém do time que venceu: o 1º da fila completa o time e os seguintes entram no outro', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6, 7] });
+  await vence(page, 'a');
+  await act(page, 'sair:fim').click();
+  await marcaSaida(page, 1);
+  await expect(sheet(page)).toContainText('Completa o Laranja');
+  await act(page, 'finok').click();
+  const s = await state(page);
+  expect([s.A, s.B, s.Q]).toEqual([[2, 5], [6, 7], [3, 4]]);
+  expect(s.st).toEqual({ a: 1, b: 0 });
+});
+
+for (const [fim, mais] of [
+  ['finok:mix', {}], ['finde', {}], ['finok', { max: 1 }], ['finok', { rule: 'sorteio' }],
+  ['finmix', { Q: [] }], ['finso', { Q: [] }], ['finok', { Q: [] }],
+]) test(`quem saiu não volta, ninguém some e os times ficam parelhos: ${fim} ${JSON.stringify(mais)}`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const sai of [[1], [1, 5], [3, 4]]) {
+    await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6, 7], ...mais });
+    const antes = (await state(page)).present, ids = sai.filter(id => antes.includes(id));
+    await vence(page, 'a');
+    await act(page, 'sair:fim').click();
+    await marcaSaida(page, ...ids);
+    await act(page, fim).click();
+    const s = await state(page), todos = [...s.A, ...s.B, ...s.Q];
+    expect([...todos].sort(), `saíram ${ids}`).toEqual(antes.filter(id => !ids.includes(id)).sort());
+    expect(Math.abs(s.A.length - s.B.length), `saíram ${ids}`).toBeLessThan(2);
+    expect(s.h.map(h => [h.a, h.b])).toEqual([[[1, 2], [3, 4]]]);
+  }
+});
+
+test('sai no meio da partida: o 1º da fila entra na vaga, o placar fica; voltou vai pro fim da fila', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6] });
+  await ponto(page, 'a');
+  await act(page, 'sair').click();
+  await expect(act(page, 'sairok')).toBeDisabled();
+  await marcaSaida(page, 2);
+  await expect(page.locator('.note').first()).toContainText('Bruno parou por hoje. Não conta falta. Elisa entrou no Laranja.');
+  await expect(page.locator('.side.a .big')).toHaveText('1');
+  let s = await state(page);
+  expect([s.A, s.B, s.Q]).toEqual([[1, 5], [3, 4], [6]]);
+  await act(page, 'step:times').click();
+  await expect(page.getByRole('heading', { name: /Pararam por hoje/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Bruno voltou a jogar' }).click();
+  s = await state(page);
+  expect([s.Q, s.fora]).toEqual([[6, 2], []]);
+});
+
+test('quem parou fica fora do sorteio, e o descanso dos outros não muda', async ({ page }) => {
+  // 6 descansou na última; 5 jogou 2 seguidas. Com ou sem a saída do 7, a vez continua sendo do 6
+  await jogo(page, { A: [1], B: [5], Q: [6, 7], rule: 'sorteio', h: [{ a: [1], b: [5], q: [6, 7] }, { a: [6], b: [5], q: [1] }] });
+  await act(page, 'sair').click();
+  await marcaSaida(page, 7);
+  await vence(page, 'a');
+  await act(page, 'finok').click();
+  let s = await state(page);
+  expect([s.B, s.Q]).toEqual([[6], [5]]);
+  await act(page, 'step:times').click();
+  await act(page, 'draw').click();
+  await act(page, 'draw:todos').click();
+  s = await state(page);
+  expect([...s.A, ...s.B, ...s.Q].sort()).toEqual([1, 5, 6]);
+});
+
+test('melhor de 3: mesmos times, placar zerado, 2 vitórias fecham e valem 1 na sequência', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6], md: { volei: 3 } });
+  await vence(page, 'a');
+  await expect(sheet(page)).toContainText('Laranja 1 × 0 Azul');
+  await act(page, 'finde').click();
+  await expect(page.locator('.side.a .big')).toHaveText('0');
+  await expect(page.locator('.serie')).toContainText('Laranja 1 × 0 Azul');
+  let s = await state(page);
+  expect([s.A, s.B, s.Q, s.st]).toEqual([[1, 2], [3, 4], [5, 6], { a: 0, b: 0 }]);
+  await vence(page, 'b');
+  await expect(sheet(page)).toContainText('Laranja 1 × 1 Azul');
+  await act(page, 'finde').click();
+  await vence(page, 'a');
+  await expect(sheet(page)).toContainText('Fechou a melhor de 3: Laranja 2 × 1 Azul');
+  await act(page, 'finok').click();
+  s = await state(page);
+  expect(s.h).toHaveLength(3);
+  expect([s.A, s.B, s.Q, s.st]).toEqual([[1, 2], [5, 6], [3, 4], { a: 1, b: 0 }]);
+  await expect(page.locator('.serie')).toContainText('Laranja 0 × 0 Azul');
+});
+
+test('melhor de 3: alguém para depois do 1º jogo e a contagem continua', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6], md: { volei: 3 } });
+  await vence(page, 'a');
+  await act(page, 'sair:fim').click();
+  await marcaSaida(page, 4);
+  await expect(sheet(page)).toContainText('Laranja 1 × 0 Azul');
+  await act(page, 'finde').click();
+  expect((await state(page)).B).toEqual([3, 5]);
+  await expect(page.locator('.serie')).toContainText('Laranja 1 × 0 Azul');
+});
+
+test('melhor de 3: revanche sem ninguém na fila começa outra contagem', async ({ page }) => {
+  await jogo(page, { A: [1], B: [2], md: { volei: 3 }, h: [{ a: [1], b: [2] }] });
+  await vence(page, 'a');
+  await expect(sheet(page)).toContainText('Fechou a melhor de 3');
+  await act(page, 'finok').click();
+  await expect(page.locator('.serie')).toContainText('Laranja 0 × 0 Azul');
+});
+
+test('zerar placar: mesmos times, nada salvo', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6] });
+  await expect(act(page, 'zplacar')).toHaveCount(0);
+  await ponto(page, 'b');
+  await act(page, 'zplacar').click();
+  await act(page, 'zplacarok').click();
+  await expect(page.locator('.side.b .big')).toHaveText('0');
+  const s = await state(page);
+  expect([s.A, s.B, s.Q, s.h]).toEqual([[1, 2], [3, 4], [5, 6], []]);
+});
+
+test('Regras: liga a melhor de 3 e sai no texto do WhatsApp', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4] });
+  await act(page, 'step:regras').click();
+  await act(page, 'md:3').click();
+  await act(page, 'rshare').click();
+  await expect(sheet(page)).toContainText('melhor de 3 jogos');
+});
+
+test('primeira visita: dá pra abrir um exemplo sem procurar em Ajustes', async ({ page }) => {
+  await page.getByRole('button', { name: 'Ver com um exemplo' }).click();
+  await act(page, 'demook').click();
+  await expect(page.getByRole('button', { name: /Vôlei na areia/ })).toBeVisible();
+});
+
+test('guia de uso: abre por Ajustes e volta pro app', async ({ page }) => {
+  await act(page, 'tab:galera').click();
+  await act(page, 'grpseg:ajustes').click();
+  await page.getByRole('link', { name: 'Como usar' }).click();
+  await expect(page.getByRole('heading', { name: 'Como usar o Quem Fica' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await page.getByRole('link', { name: /Abrir o Quem Fica/ }).click();
+  await expect(page.getByRole('heading', { name: /Próximos jogos/ })).toBeVisible();
+});
+
+test('no dia seguinte, quem parou volta a contar, e a melhor de 3 continua ligada', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5], fora: [6], md: { volei: 3 } });
+  expect((await state(page)).fora).toEqual([6]);
+  await page.clock.setFixedTime(new Date('2026-12-17T10:00:00'));
+  await page.reload();
+  await expect.poll(async () => (await state(page)).fora).toEqual([]); // zera sozinho, antes da chamada
+  await page.getByRole('button', { name: /Vôlei de quinta/ }).click();
+  await act(page, 'step:chamada').click();
+  await page.getByRole('button', { name: 'Fazer a chamada deste jogo' }).click();
+  await page.getByRole('button', { name: 'Começar com 0' }).click();
+  await act(page, 'step:chamada').click();
+  await expect(page.getByRole('button', { name: 'Marcar presente: Felipe' })).toBeVisible();
+  const s = await state(page);
+  expect([s.fora, s.present, s.md]).toEqual([[], [], { volei: 3 }]);
+});
