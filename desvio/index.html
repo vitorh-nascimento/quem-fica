@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Quem Fica</title>
+<link rel="canonical" href="https://quem-fica.web.app/">
+<meta property="og:title" content="Quem Fica: o jogo da semana, sem confusão">
+<meta property="og:description" content="Presença, sorteio de times com rodízio, placar, ranking e Pix da quadra. De graça, no navegador do celular.">
+<meta property="og:url" content="https://quem-fica.web.app/">
+<meta property="og:image" content="https://quem-fica.web.app/icons/og.png">
+<style>
+  body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#fff;color:#10131a;font:17px/1.5 system-ui,sans-serif}
+  main{max-width:420px;padding:24px}
+  h1{margin:0 0 12px;font-size:28px;line-height:1.15}
+  a,button{display:block;box-sizing:border-box;width:100%;min-height:52px;margin-top:12px;padding:13px 16px;border:0;border-radius:14px;background:#eeeff6;color:#10131a;font:600 17px/26px system-ui,sans-serif;text-align:center;text-decoration:none}
+  .forte{background:#10131a;color:#fff}
+  @media (prefers-color-scheme:dark){body{background:#12151d;color:#f4f5fa}a,button{background:#262b38;color:#f4f5fa}.forte{background:#c8f43a;color:#10131a}}
+</style>
+</head>
+<body>
+<main>
+  <h1>O Quem Fica mudou de endereço</h1>
+  <p id="instalado" hidden>Abra o endereço novo e instale o app de novo na tela de início. Depois, apague este ícone.</p>
+  <div id="dados" hidden>
+    <p>Este aparelho tem dados salvos sem conta. Eles não vão sozinhos pro endereço novo:</p>
+    <ol><li>Salve o backup aqui.</li><li>Abra o endereço novo.</li><li>Em <b>Grupo › Ajustes</b>, toque em <b>Restaurar backup</b>.</li></ol>
+    <button id="salvar" class="forte" type="button">Salvar backup</button>
+    <p id="salvo" role="status"></p>
+  </div>
+  <p id="conta">Usa com conta? Seus grupos e partidas já estão lá. É só entrar com a mesma conta Google.</p>
+  <a id="ir" href="https://quem-fica.web.app/">Abrir o endereço novo</a>
+</main>
+<script src="/desvio.js"></script>
+</body>
+</html>

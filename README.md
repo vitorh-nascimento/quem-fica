@@ -3,7 +3,7 @@
 App web para organizar a resenha de vôlei, futebol, basquete e futevôlei:
 agenda dos jogos, quem vai, sorteio de times com rodízio, placar, ranking e regras do grupo.
 
-**Abrir o app:** https://quem-fica-app.vercel.app
+**Abrir o app:** https://quem-fica.web.app
 
 Roda no navegador de qualquer celular (iPhone e Android) e pode ser instalado na tela de início como um app.
 É todo em português do Brasil: R$ 12,50, datas dd/mm e horário 24h.
@@ -28,7 +28,7 @@ O que mudou em cada versão: [docs/NOVIDADES.md](docs/NOVIDADES.md).
 
 ## Privacidade
 
-Sem anúncios e sem ferramenta de análise de uso. A [política de privacidade](https://quem-fica-app.vercel.app/privacidade) diz o que o app guarda e quem vê.
+Sem anúncios e sem ferramenta de análise de uso. A [política de privacidade](https://quem-fica.web.app/privacidade) diz o que o app guarda e quem vê.
 A conta e os dados podem ser excluídos no próprio app, em **Grupo › Ajustes › Excluir minha conta**.
 Quem é dono de um grupo com outras pessoas escolhe entre passar o grupo pra alguém ou apagar.
 
@@ -55,8 +55,9 @@ tests/               testes das telas (Playwright)
 tests-regras/        testes das regras do banco
 functions/           avisos no celular (ainda desligados)
 firestore.rules      quem pode ler e escrever o quê no banco
-firebase.json        regras e emuladores do Firebase
-vercel.json          configuração do deploy
+firebase.json        hospedagem, regras e emuladores do Firebase
+desvio/              página do endereço antigo, que leva para o novo
+vercel.json          publica a pasta desvio/ na Vercel
 ```
 
 Detalhes técnicos e decisões: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
@@ -83,16 +84,18 @@ npm run test:regras   # regras do banco no emulador (precisa de Java 25)
 
 Os dois rodam sozinhos em cada pull request.
 
-## Deploy na Vercel
+## Publicar
 
-O `vercel.json` já diz tudo: sem build, publica a pasta `web/`.
+O app fica no Firebase Hosting. Depois de juntar o PR na `main`, com os testes verdes:
 
-1. Em vercel.com, **Add New › Project** e importe o repositório `quem-fica` do GitHub.
-2. Não mude nada nas configurações e clique em **Deploy**.
-3. A cada `git push` na `main` sai uma versão nova; cada pull request ganha um link de prévia (nela o login não funciona: a chave do Firebase só aceita o endereço do app).
+```bash
+npx firebase-tools deploy --only hosting
+```
 
 Ao mudar a lista de arquivos do app, suba o `VERSION` em `web/sw.js`.
-A Vercel não publica o `firestore.rules`: se ele mudou, publique as regras antes ([docs/FIREBASE.md](docs/FIREBASE.md), passo 5).
+O comando não publica o `firestore.rules`: se ele mudou, publique as regras antes ([docs/FIREBASE.md](docs/FIREBASE.md), passo 5).
+
+A Vercel publica a pasta `desvio/` a cada merge na `main`. Ela só leva os links do endereço antigo para o novo.
 
 ## Instalar no celular
 
