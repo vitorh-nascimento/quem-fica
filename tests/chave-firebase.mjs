@@ -14,6 +14,7 @@ const SITES = [
   ['https://quem-fica-app.vercel.app/', true],
   ['https://quem-fica-mu.vercel.app/', true], // endereço antigo, ainda no ar
   ['https://quem-fica.firebaseapp.com/', true],
+  ['https://quem-fica.web.app/', true], // Firebase Hosting
   ['http://localhost:5173/', true],
   ['https://www.example.com/', false], // site desconhecido
   ['', false], // pedido sem dizer de que site vem

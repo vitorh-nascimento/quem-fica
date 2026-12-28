@@ -48,10 +48,15 @@ a.btn{color:inherit;display:grid;place-items:center;text-decoration:none;text-al
 .side{padding:12px 12px 14px;color:var(--on);display:grid;justify-items:center;gap:4px;position:relative}
 .side.a{background:var(--a)}.side.b{background:var(--b)}
 .side h3{margin:0;font:700 18px/1 'Barlow Condensed',sans-serif}
-.streak{font-size:13px;min-height:20px}
+.streak{font-size:13px;height:20px;line-height:20px;white-space:nowrap}
+/* vôlei, como na TV: saque, jogos vencidos e ponto do jogo */
+.saque{display:inline-flex;align-items:center;gap:4px;margin-left:7px;font:600 13px/1 'Barlow',sans-serif;vertical-align:1px}
+.bola{width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc400 65%);box-shadow:0 0 0 1.5px #10131a59}
+.jogos{position:absolute;right:7px;top:62px;min-width:32px;padding:4px 3px 3px;border-radius:8px;background:#00000040;text-align:center;font-size:11px;line-height:1.1}
+.jogos~.big{padding-right:36px}
+.jogos b{display:block;font:800 22px/1 'Barlow Condensed',sans-serif}
+.decide{display:inline-block;padding:0 9px;border-radius:7px;background:var(--lime);color:#10131a;vertical-align:top}
 .big{font:800 clamp(76px,22vw,104px)/.9 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
-.big.pop{animation:pop .25s ease-out}
-@keyframes pop{from{transform:scale(1.15)}to{transform:none}}
 .pts{display:flex;gap:6px;width:100%}
 .pts button{flex:1;min-height:52px;border-radius:14px;background:#0000002e;color:var(--on);font:800 22px 'Barlow Condensed',sans-serif}
 .pts button:active{background:#00000055}
@@ -197,7 +202,7 @@ button,a,label,.chip{-webkit-user-select:none;user-select:none;-webkit-touch-cal
 .evb{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .evw{color:var(--mute);font-size:13px}
 @media(max-width:360px){.hl{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){.big.pop,.sheet>div,.sheet.on{animation:none}.btn:active,.chip:active{transform:none}}
+@media(prefers-reduced-motion:reduce){.sheet>div,.sheet.on{animation:none}.btn:active,.chip:active{transform:none}}
 
 .past .ecard{background:var(--soft)}
 .past .ecard .btn,.past .ecard .tag{background:var(--app)}
@@ -325,6 +330,17 @@ body[data-sp=futevolei],.sp-futevolei{--sp:#0aa6b8;--spt:#fff;--sps:#d7f4f7}
 body.inv .board .side.a,body.inv .court .a,body.inv .teams .card.a{order:1}
 .lados{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 body.noscore [data-act="moeda"]{display:none}
+/* nome de quem fez o ponto, por cima do placar */
+.autor{position:fixed;z-index:6;pointer-events:none;padding:6px 14px;border-radius:12px;background:var(--lime);color:#10131a;font:700 30px/1.1 'Barlow Condensed',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preso{position:sticky;bottom:0;margin-top:6px;padding-top:8px;background:var(--app);box-shadow:0 24px 0 var(--app)}
+.lados .btn{padding-inline:10px}
+.sair li{flex-wrap:wrap}.sair .seg{width:100%;margin:6px 0 4px}.sair .seg button{flex:1}
+.sair .mk.vai{background:var(--lime);color:#10131a}
+/* moeda: duas faces; a que ganhou para virada pra cima (o giro fica em movimento.js) */
+.disco{width:84px;height:84px;margin:50px auto 14px;position:relative;transform-style:preserve-3d}
+.disco.b{transform:rotateX(180deg)}
+.disco i{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;color:var(--on);font:700 22px 'Barlow Condensed',sans-serif;backface-visibility:hidden;box-shadow:inset 0 0 0 4px #ffffff59}
+.disco .a{background:var(--a)}.disco .b{background:var(--b);transform:rotateX(180deg)}
 #sheet .moedares{text-align:center;font:700 24px/1.3 'Barlow Condensed',sans-serif;color:inherit}
 
 /* horário e partida repetida no histórico */
@@ -347,3 +363,6 @@ body.noscore [data-act="moeda"]{display:none}
 .doc h3{font:700 19px/1.1 'Barlow Condensed',sans-serif;margin:20px 0 6px}
 .doc ul,.doc ol{margin:0 0 12px;padding-left:22px}
 .doc li{margin-bottom:6px}
+/* jogos ganhos por estes times (melhor de 3) */
+.serie{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--soft);text-align:center;font-size:15px}
+.serie b{margin-right:6px}

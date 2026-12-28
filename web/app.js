@@ -35,9 +35,9 @@ const tsel=(id,v)=>`<select id="${id}">${TIMES.map(t=>`<option value="${t}" ${t=
 const hm=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-let S,pending=null,lastSide=null,grpSeg='pessoas',grpSp='volei';
+let S,pending=null,grpSeg='pessoas',grpSp='volei';
 
-function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],pairs:[],mix:false,house:{},live:null,step:'presenca',tab:'agenda',toast:'',nid:1,eid:1,dia:today()});return s}
+function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],fora:[],saiu:{d:'',m:{},p:null},md:{},pairs:[],mix:false,house:{},live:null,step:'presenca',tab:'agenda',toast:'',nid:1,eid:1,dia:today()});return s}
 /* exemplo inventado, só pra quem tocar em "Carregar exemplo"; o primeiro uso começa vazio */
 function exemplo(){
   const s=emptyState();delete s.pres;
@@ -86,7 +86,7 @@ const visitor=()=>ready()&&QF().isVisitor();
 const isV=p=>!!p.v;
 /* quem pode mexer no placar: sem nuvem, todo mundo; com nuvem, quem pegou a marcação (ou, se ninguém pegou, quem organiza) */
 const canScore=()=>{if(!ready())return true;const C=QF(),m=C.group.marcador;return m?m===C.user.uid:C.isAdmin()};
-const SCORE='add minus who pl st undo moeda fin finq finok finso finmix remix fw fok su sst clk clkr hed hw hst hok hapaga hapagaok'.split(' ');
+const SCORE='add minus who pl st undo moeda fin finq finok finso finmix remix fw fok su sst clk clkr hed hw hst hok hapaga hapagaok finde finrod zplacar zplacarok'.split(' ');
 function save(){
   if(!inGroup){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
   const ui={};LOCAL_KEYS.forEach(k=>ui[k]=S[k]);try{localStorage.setItem('quemfica.ui',JSON.stringify(ui))}catch(e){}
@@ -96,6 +96,9 @@ function save(){
    Só roda quando chegam dados da nuvem; o save() guarda o que a própria pessoa mudou, pra não virar novidade. */
 let novas=[];
 /* lado da quadra: só muda o desenho neste aparelho, os times e o histórico não mudam */
+/* animações e sons ficam em movimento.js; sem ele, nada muda no app */
+const gesto=(nome,x)=>{if(window.QF_GESTO)QF_GESTO(nome,x)};
+const botaoSom=()=>window.QF_SOM?`<button class="btn sm" data-act="som">Som: ${QF_SOM.ligado()?'sim':'não'}</button>`:'';
 const LADO='quemfica.lado';
 const trocado=on=>document.body.classList.toggle('inv',on);
 trocado(localStorage.getItem(LADO)==='1');
@@ -155,7 +158,7 @@ function applyCloud(){
   migrate();S.toast=toast;
   // quem excluiu a conta sai da lista de jogadores, mas não consegue se tirar dos times e da fila
   const existe=id=>S.players.some(p=>p.id===id);
-  ['present','A','B','Q'].forEach(k=>S[k]=S[k].filter(existe));S.pairs=S.pairs.filter(r=>existe(r.a)&&existe(r.b));
+  ['present','A','B','Q','fora'].forEach(k=>S[k]=S[k].filter(existe));S.pairs=S.pairs.filter(r=>existe(r.a)&&existe(r.b));
   C.mark(S);
 }
 /* excluir a conta: EXCLUIR marca a ida ao Google pra confirmar o login; TCHAU mostra o aviso depois que a página recarrega */
@@ -201,7 +204,7 @@ function autoDia(){
   if(inGroup&&!(ready()&&QF().isAdmin()))return false;
   if(!S.dia){S.dia=t;return true}
   if(S.dia===t)return false;
-  dropVisitors();S.present=[];S.A=[];S.B=[];S.Q=[];S.st={a:0,b:0};S.live=null;newMatch();S.dia=t;return true;
+  dropVisitors();S.present=[];S.fora=[];S.A=[];S.B=[];S.Q=[];S.st={a:0,b:0};S.live=null;newMatch();S.dia=t;return true;
 }
 function dropVisitors(){
   const used=new Set();
@@ -262,9 +265,11 @@ const ft=(id,k)=>{const p=typeof id==='object'?id:P(id);k=k||S.sp;const m=(p.esp
   return{p:String(pick('p')||''),fx:!!pick('fx')}};
 function clockLeft(){const c=S.clk;return c.run?Math.max(0,c.left-(Date.now()-c.at)/1000):c.left}
 const fmt=s=>{s=Math.ceil(s);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+/* quem já bateu a pontuação da regra com este placar */
+const bateu=(a,b)=>{const t=S.tgt[S.sp],v2=by2();return!(t>0)?null:a>=t&&(!v2||a-b>=2)?'a':b>=t&&(!v2||b-a>=2)?'b':null};
 function winner(){
-  const t=S.tgt[S.sp],a=sc('a'),b=sc('b'),v2=by2();
-  if(t>0){if(a>=t&&(!v2||a-b>=2))return'a';if(b>=t&&(!v2||b-a>=2))return'b'}
+  const a=sc('a'),b=sc('b'),r=bateu(a,b);
+  if(r)return r;
   if(durS()&&clockLeft()<=0&&a!==b)return a>b?'a':'b';
   return null;
 }
@@ -327,11 +332,23 @@ function nomesRitmo(ids,atual){
 }
 
 let plan=null;
-function makePlan(w){
-  const l=w==='a'?'b':'a',N=S.per,T={a:[...S.A],b:[...S.B]},st={...S.st};st[w]++;st[l]=0;
-  let wait=[...S.Q];const losers=T[l],winners=T[w];
+const quadra=()=>JSON.stringify([S.A,S.B,S.Q]);
+/* com o fim da partida aberto, outro celular pode ter encerrado a partida ou mudado os times: o plano antigo não vale mais */
+function planoVale(){
+  if(plan.m!==S.m){plan=null;closeSheet();S.toast='Essa partida já foi encerrada em outro celular.';render();return false}
+  if(plan.base===quadra())return true;
+  const{w,sa,sb,u,rodizio,saem,hoje}=plan,ta=x=>S.present.includes(x);
+  plan=Object.assign(makePlan(w,saem.filter(ta),hoje.filter(ta)),{sa,sb,u,rodizio});openFinish(plan);
+  sheet.querySelector('h3').insertAdjacentHTML('afterend','<p role="status"><b>Os times mudaram em outro celular. Confira de novo.</b></p>');return false;
+}
+/* saem: quem fica fora da próxima partida. A que acabou é salva com eles; a próxima é montada sem eles.
+   Descansar 1 partida é ir pro fim da fila sem poder ser chamado agora. hoje: quem deles parou pelo resto do dia.
+   A ordem da fila e a conta de descanso dos outros não mudam. */
+function makePlan(w,saem=[],hoje=[]){
+  const fica=x=>!saem.includes(x),l=w==='a'?'b':'a',N=S.per,T={a:S.A.filter(fica),b:S.B.filter(fica)},st={...S.st};st[w]++;st[l]=0;
+  let wait=S.Q.filter(fica);const losers=T[l],winners=T[w],vaga=(w==='a'?S.A:S.B).length-winners.length;
   const pick=n=>{const got=S.rule==='sorteio'?porDescanso(wait,true).slice(0,n):wait.slice(0,n);wait=wait.filter(x=>!got.includes(x));return got};
-  const p={w,l,sa:sc('a'),sb:sc('b'),streak:st[w],both:false,out:[],inn:[],back:[]};
+  const p={w,l,saem,hoje,m:S.m,base:quadra(),sa:sc('a'),sb:sc('b'),streak:st[w],both:false,out:[],inn:[],back:[],sub:[]};
   if(!wait.length){ // ninguém esperando: não há rodízio
     Object.assign(p,{noq:true,A:T.a,B:T.b,Q:[],st,msg:`${SIDE[w]} venceu. Mesmos times na próxima.`});
   }else if(S.max>0&&st[w]>=S.max){
@@ -341,41 +358,111 @@ function makePlan(w){
     Object.assign(p,{both:true,A:x,B:y,Q:wait.concat(losers.filter(x=>!back.includes(x)),winners.filter(x=>!back.includes(x))),st:{a:0,b:0}});
     p.msg=`${SIDE[w]} chegou a ${S.max} vitórias seguidas e saiu junto. Times novos ${S.rule==='sorteio'?'sorteados':'pela fila'}.`;
   }else{
+    // alguém do time que venceu parou: a vaga dele é preenchida antes, pela mesma regra de quem entra
+    let sub=pick(vaga);if(sub.length<vaga)sub=sub.concat(porDescanso(losers,true).slice(0,vaga-sub.length));
+    const resto=losers.filter(x=>!sub.includes(x));T[w]=winners.concat(sub);
     let nw=pick(N),back=[];
-    if(nw.length<N){back=porDescanso(losers,true).slice(0,N-nw.length);nw=nw.concat(back)}
-    const out=losers.filter(x=>!back.includes(x)),inn=nw.filter(x=>!back.includes(x));
-    T[l]=nw;Object.assign(p,{A:T.a,B:T.b,Q:wait.concat(S.rule==='sorteio'?shuffle(out):out),st,out,inn,back});
-    p.msg=`${SIDE[w]} fica (${st[w]}ª seguida). Entram: ${inn.map(nm).join(', ')||'ninguém'}.`+(back.length?` Continuam do ${SIDE[l]}: ${back.map(nm).join(', ')}.`:'');
+    if(nw.length<N){back=porDescanso(resto,true).slice(0,N-nw.length);nw=nw.concat(back)}
+    const out=resto.filter(x=>!back.includes(x)),inn=nw.filter(x=>!back.includes(x));
+    T[l]=nw;Object.assign(p,{A:T.a,B:T.b,Q:wait.concat(S.rule==='sorteio'?shuffle(out):out),st,out,inn,back,sub});
+    p.msg=`${SIDE[w]} fica (${st[w]}ª seguida). Entram: ${[...sub,...inn].map(nm).join(', ')||'ninguém'}.`+(back.length?` Continuam do ${SIDE[l]}: ${back.map(nm).join(', ')}.`:'');
   }
+  // saiu tanta gente que um time ficou com 2 a menos (ou mais): divide de novo quem ficou em quadra
+  if(saem.length&&Math.abs(p.A.length-p.B.length)>1){
+    const q=[...p.A,...p.B];[p.A,p.B]=balance(q,Math.ceil(q.length/2),S.A,true);p.refeito=true;p.st={a:0,b:0};p.msg='Times divididos de novo com quem ficou.';
+  }
+  p.Q=[...p.Q,...saem.filter(x=>!hoje.includes(x))];
   return p;
 }
+/* anota em que partida cada um saiu (ver serie()) */
+function marcaSaida(ids){
+  if(member())return; // quem só marca o placar não pode gravar este campo
+  if(S.saiu.d!==today())S.saiu={d:today(),m:{},p:null};
+  ids.forEach(id=>S.saiu.m[id]=S.m);
+}
+/* tira do jogo de hoje quem parou. Não é falta: a confirmação continua. */
+function paraHoje(ids){S.present=S.present.filter(x=>!ids.includes(x));S.fora=[...S.fora.filter(x=>!ids.includes(x)),...ids]}
+/* quem já estava esperando e pediu pra descansar: não entra na próxima, que é montada quando esta partida acabar */
+const pediu=(p,m)=>S.saiu.d===today()&&p&&p.m===m&&Array.isArray(p.ids)?p.ids.filter(x=>S.present.includes(x)):[];
+const descansam=()=>pediu(S.saiu.p,S.m);
+/* quem o sorteio e o Completar não chamam agora: quem descansa nesta partida (S.saiu.r, ou quem pediu na anterior) e quem pediu pra pular a próxima */
+const pausa=()=>[...new Set([...pediu(S.saiu.r,S.m),...pediu(S.saiu.p,S.m-1),...descansam()])].filter(x=>!sideOf(x));
+function pausar(ids){if(ids.length&&!member())S.saiu.r={m:S.m,ids:[...new Set([...pediu(S.saiu.r,S.m),...ids])]}}
+/* a partida recomeça sem ter sido jogada: o descanso continua valendo. ja: os times mudaram, então a próxima é esta */
+function recomeca(ja){
+  const p=ja?[]:descansam(),r=pausa().filter(x=>!p.includes(x));newMatch();
+  if(member())return;
+  S.saiu.p=p.length?{m:S.m,ids:p}:null;pausar(r);
+}
+const estaDesc=ids=>`${ids.map(nm).join(', ')} ${ids.length>1?'estão':'está'} descansando`;
+/* sai no meio da partida: a vaga em quadra é de quem entraria pela regra (1º da fila ou sorteio). Quem só descansa vai pro fim da fila.
+   Devolve [quem saiu, quem entrou] */
+function sai(ids,hoje){
+  const trocas=[];S.Q=S.Q.filter(x=>!ids.includes(x));
+  ['A','B'].forEach(k=>{S[k]=S[k].flatMap(id=>{
+    if(!ids.includes(id))return[id];
+    const x=S.rule==='sorteio'?porDescanso(S.Q,true)[0]:S.Q[0];trocas.push([id,x,k]);
+    if(!x)return[];
+    S.Q=S.Q.filter(q=>q!==x);return[x]})});
+  const um=ids.filter(x=>!hoje.includes(x));marcaSaida(ids);paraHoje(hoje);S.Q.push(...um);pausar(um);return trocas;
+}
+function saiuTxt(ids,hoje){
+  const um=ids.filter(x=>!hoje.includes(x)),l=[];
+  if(um.length)l.push(`${um.map(nm).join(', ')} ${um.length>1?'descansam':'descansa'} 1 partida e ${um.length>1?'voltam':'volta'} pra fila.`);
+  if(hoje.length)l.push(`${hoje.map(nm).join(', ')} ${hoje.length>1?'pararam':'parou'} por hoje. Não conta falta.`);
+  return l.join(' ');
+}
+const trocaTxt=l=>l.map(([,x,k])=>x?` ${nm(x)} entrou no ${SIDE[k.toLowerCase()]}.`:` O ${SIDE[k.toLowerCase()]} ficou com um a menos: não tem ninguém na fila.`).join('');
+/* entre uma partida e outra: tira quem pediu e, se um time ficou com 2 a menos (ou mais), divide de novo. Devolve o aviso */
+function saiEntre(ids,hoje){
+  if(!ids.length)return'';
+  let t=trocaTxt(sai(ids,hoje));
+  if(Math.abs(S.A.length-S.B.length)>1){const q=[...S.A,...S.B];[S.A,S.B]=balance(q,Math.ceil(q.length/2),S.A);S.st={a:0,b:0};t=' Times divididos de novo com quem ficou.'}
+  return' '+saiuTxt(ids,hoje)+t;
+}
+/* melhor de 3: um time precisa vencer 2 jogos. Liga em Regras, por esporte */
+const md3=()=>S.md[S.sp]===3;
+/* jogos ganhos por estes mesmos times, em seguida, hoje. Sai do histórico: quem marca o placar sem organizar não grava campo novo.
+   Quem parou de jogar no meio não quebra a contagem, nem se voltar depois: S.saiu guarda em que partida cada um parou. Na melhor de 3, recomeça quando alguém chega a 2. */
+function serie(){
+  const seq=[],parou=S.saiu.d===today()?S.saiu.m:{},igual=(era,t,m)=>era.some(x=>t.includes(x))&&era.every(x=>t.includes(x)||m<=parou[x]);
+  for(const h of S.h){if(h.d!==today()||h.sp!==S.sp||h.u==='set'||(h.jg||null)!==(S.live||null)||!igual(h.a,S.A,h.m)||!igual(h.b,S.B,h.m))break;seq.unshift(h)}
+  let r={a:0,b:0};seq.forEach(h=>{if(md3()&&Math.max(r.a,r.b)>1)r={a:0,b:0};r[h.w]++});
+  return md3()&&Math.max(r.a,r.b)>1?{a:0,b:0}:r;
+}
+const serieCom=w=>{const r=serie();r[w]++;return r};
+const serieTxt=r=>`${SIDE.a} ${r.a} × ${r.b} ${SIDE.b}`;
 /* mesma partida (mesmo número, dia, times e placar) nunca entra duas vezes: toque duplo ou 2 celulares finalizando juntos */
 const mesma=(x,y)=>x.d===y.d&&x.m===y.m&&x.sp===y.sp&&x.w===y.w&&(x.sa||0)===(y.sa||0)&&(x.sb||0)===(y.sb||0)&&[...x.a].sort().join()===[...y.a].sort().join()&&[...x.b].sort().join()===[...y.b].sort().join();
 const saveMatch=p=>{const h={m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,q:[...S.Q],d:today(),t:hm(),...(p.u?{u:p.u}:{}),...doJogo()};if(!S.h.some(x=>mesma(x,h)))S.h.unshift(h)};
 function applyPlan(p){
   saveMatch(p);
-  S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;newMatch();
+  S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;if(p.saem.length){marcaSaida(p.saem);paraHoje(p.hoje);S.toast+=' '+saiuTxt(p.saem,p.hoje)}newMatch();pausar(p.saem.filter(x=>!p.hoje.includes(x)));gesto('nova');
 }
-function finish(w){plan=makePlan(w);openFinish(plan)}
+function finish(w){plan=makePlan(w,descansam());openFinish(plan);gesto('fim')}
+/* fechou o "Quem fez?": se esse ponto decidiu a partida, já mostra o fim. Nada é salvo antes do toque */
+function fechaQuem(){const era=pending!==null;closeSheet();if(!era)return;save();render();const w=winner();if(w&&canScore())finish(w)}
 function addScore(side,v){
   const k=scoreK();S.ev.push({id:S.eid++,m:S.m,sp:S.sp,d:today(),side,k,v,sc:1,pid:null,t:hm(),...doJogo()});
-  pending=S.eid-1;lastSide=side;save();render();openWho(side);
+  pending=S.eid-1;save();render();openWho(side);gesto('ponto',side);
 }
 function addStat(pid,k,v){
   const side=sideOf(pid),isSc=k===scoreK()&&side;
   S.ev.push({id:S.eid++,m:S.m,sp:S.sp,d:today(),side,k,v,sc:isSc?1:0,pid,t:hm(),...doJogo()});
-  if(isSc)lastSide=side;save();closeSheet();render();
+  save();closeSheet();render();
+  if(isSc)gesto('autor',{id:pid,lado:side,n:P(pid).n,v,vira:true});
+  const w=isSc&&winner();if(w)finish(w);
 }
 function togglePres(id){
   const N=S.per;
   if(S.present.includes(id)){['present','A','B','Q'].forEach(k=>S[k]=S[k].filter(x=>x!==id))}
-  else{chegou(id);const t=S.A.length<=S.B.length?['A','B']:['B','A'],k=t.find(k=>S[k].length<N);S[k||'Q'].push(id)}
+  else{chegou(id);const t=S.A.length<=S.B.length?['A','B']:['B','A'],k=t.find(k=>S[k].length<N);S[k||'Q'].push(id);gesto('presenca',id)}
   save();render();
 }
 /* marca presente no jogo de hoje (e na resposta do jogo, tirando a falta) */
 function chegou(id){
   const e=liveEv();if(e){derive(e);if(!e.conf.includes(id)&&!e.wait.includes(id))setPres(e,id,'vai');setNf(occ(e),id,false)}
-  S.present.push(id);
+  S.present.push(id);S.fora=S.fora.filter(x=>x!==id);
 }
 /* times na mão: rascunho {id:'a'|'b'}; só vale ao tocar em "Usar esses times" */
 let mao={};
@@ -398,7 +485,7 @@ function usarMao(){
   const fora=S.present.filter(id=>!mao[id]);
   S.Q=[...S.Q.filter(id=>fora.includes(id)),...fora.filter(id=>!S.Q.includes(id))];
   S.per=Math.max(S.A.length,S.B.length);
-  if(!mesmo(antes[0],S.A)||!mesmo(antes[1],S.B)){S.st={a:0,b:0};newMatch()} // times novos, placar do zero
+  if(!mesmo(antes[0],S.A)||!mesmo(antes[1],S.B)){S.st={a:0,b:0};recomeca(true)} // times novos, placar do zero
 }
 
 /* muda o tamanho dos times e redistribui quem está presente */
@@ -418,39 +505,45 @@ function markerBar(){
   return C.isAdmin()?'':`<div class="note"><span>Ninguém está marcando o placar.</span><button class="btn sm lime" data-act="marcar">Eu marco o placar</button></div>`;
 }
 function vJogo(){
-  const a=sc('a'),b=sc('b'),w=winner(),t=S.tgt[S.sp],cur=S.ev.filter(e=>e.m===S.m);
-  const side=s=>`<div class="side ${s}"><h3>${SIDE[s]}</h3><div class="streak">${S.st[s]?S.st[s]+(S.st[s]>1?' vitórias seguidas':' vitória seguida'):'sem vitória ainda'}</div><div class="big${lastSide===s?' pop':''}">${s==='a'?a:b}</div><div class="pts">${sp().btn.map(v=>`<button data-act="add:${s}:${v}">+${v}</button>`).join('')}<button class="minus" data-act="minus:${s}" aria-label="Tirar ponto do ${SIDE[s]}">−</button></div></div>`;
-  const rule=t>0?`${sp().n} até ${t} ${sp().unit}${by2()?', vira de 2':''}`:`${sp().n}, placar livre`;
+  const a=sc('a'),b=sc('b'),w=winner(),t=S.tgt[S.sp],cur=S.ev.filter(e=>e.m===S.m),jogos=serie(),temJogos=jogos.a||jogos.b||md3();
+  /* vôlei, como na TV: quem fez o ponto saca, jogos vencidos ao lado dos pontos e aviso de ponto do jogo */
+  const volei=S.sp==='volei',fez=cur.filter(e=>e.sc&&e.side),saca=volei&&!w&&fez.length?fez.at(-1).side:null,trocou=fez.length>1&&fez.at(-2).side!==saca;
+  const decide=s=>volei&&!w&&bateu(a+(s==='a'),b+(s==='b'))===s;
+  const side=s=>`<div class="side ${s}"><h3>${SIDE[s]}${saca===s?`<span class="saque"><i class="bola${trocou?' troca':''}"></i>saque</span>`:''}</h3>${volei&&temJogos?`<div class="jogos"><b>${jogos[s]}</b>${jogos[s]===1?'jogo':'jogos'}</div>`:''}<div class="streak">${decide(s)?'<b class="decide">Ponto do jogo</b>':S.st[s]?S.st[s]+(S.st[s]>1?' vitórias seguidas':' vitória seguida'):'sem vitória ainda'}</div><div class="big">${s==='a'?a:b}</div><div class="pts">${sp().btn.map(v=>`<button data-act="add:${s}:${v}">+${v}</button>`).join('')}<button class="minus" data-act="minus:${s}" aria-label="Tirar ponto do ${SIDE[s]}">−</button></div></div>`;
+  const rule=t>0?`${sp().n} até ${t} ${sp().unit}${by2()?', vira de 2':''}`:`${sp().n}, placar livre`,md=volei&&md3()?' · melhor de 3':'';
   const cnt=id=>{const n=cur.filter(e=>e.pid===id).length;return n?n+(n>1?' lances':' lance'):''};
   const team=s=>`<ul class="${s}">${(s==='a'?S.A:S.B).map(id=>`<li><button class="pl" data-act="pl:${id}"><span>${nm(id)}</span><em>${cnt(id)}</em></button></li>`).join('')||'<li class="empty">Sem jogadores</li>'}</ul>`;
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   ${markerBar()}
   <div class="board">${side('a')}${side('b')}</div>
-  <div class="lados"><button class="btn sm" data-act="lado">⇄ Trocar de lado</button><button class="btn sm moeda" data-act="moeda">Cara ou coroa</button></div>
+  <div class="lados"><button class="btn sm" data-act="lado">⇄ Trocar de lado</button><button class="btn sm moeda" data-act="moeda">Cara ou coroa</button>${botaoSom()}</div>
   ${durS()?`<div class="clock"><b id="clk">${fmt(clockLeft())}</b><button class="btn sm dark" data-act="clk">${S.clk.run?'Pausar':'Iniciar'}</button><button class="btn sm" data-act="clkr">Zerar</button></div>`:''}
-  <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
+  <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}${md}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
+  ${temJogos&&!volei?`<p class="serie"><b>${md3()?'Melhor de 3':'Jogos com estes times'}</b> ${serieTxt(jogos)}</p>`:''}
   ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><button class="btn" data-act="fin:${w}">Confirmar resultado</button></div>`:
-  `<div class="row"><button class="btn lime big-btn" data-act="finq">Terminar partida</button></div>`}
-  <h2>Em quadra</h2>
+  `<div class="row"><button class="btn lime big-btn" data-act="finq">Terminar partida</button>${a||b?'<button class="btn big-btn" data-act="zplacar">Zerar placar</button>':''}</div>`}
+  <h2>Em quadra <small class="adm"><button class="btn sm" data-act="sair">Alguém vai descansar?</button></small></h2>
   <div class="court">${team('a')}${team('b')}</div>
   ${cur.length?`<h2>Lances <small><button class="btn sm" data-act="undo">Desfazer último</button></small></h2>
   <ul class="list feed">${cur.slice(-4).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${esc(statN(e.k))}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${esc(e.t)}</span></li>`).join('')}</ul>`:''}`;
 }
 function vTimes(){
-  const N=S.per,today_=S.h.filter(h=>h.d===today()&&h.sp===S.sp),n=S.present.length,cabe=Math.floor(n/2),sizes=[...new Set([2,3,4,5,6,N])].sort((a,b)=>a-b);
+  const N=S.per,today_=S.h.filter(h=>h.d===today()&&h.sp===S.sp),n=S.present.length,cabe=Math.floor(n/2),desc=pausa(),sizes=[...new Set([2,3,4,5,6,N])].sort((a,b)=>a-b);
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   <h2 class="adm" style="margin-top:0">Times</h2>
   <div class="adm thead"><label for="tsize">Times de</label><select id="tsize">${sizes.map(v=>`<option value="${v}" ${v===N?'selected':''}>${v}x${v}</option>`).join('')}</select></div>
   ${cabe>=2&&cabe<N?`<div class="note adm"><span>${n} presentes: dá ${cabe}x${cabe}.</span><button class="btn sm lime" data-act="size:${cabe}">Jogar ${cabe}x${cabe}</button></div>`:''}
   <div class="teams">${teamCard('a')}${teamCard('b')}</div>
   <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button><button class="btn" data-act="mao">Montar na mão</button>${S.Q.length?'<button class="btn" data-act="fill">Completar com a fila</button>':''}</div>
-  ${S.Q.length?`<h2>Fila <small>${S.Q.length} esperando</small></h2><ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}</span></li>`).join('')}</ul>`:''}
+  ${n?'<button class="btn adm" style="width:100%;margin-top:8px" data-act="sair">Alguém vai descansar?</button>':''}
+  ${foraBlock()}
+  ${S.Q.length?`<h2>Fila <small>${S.Q.length} esperando</small></h2><ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N&&!desc.includes(id)?'next':''}"><b>${i+1}</b><span>${nm(id)}</span>${desc.includes(id)?'<small class="pos">descansando</small>':''}</li>`).join('')}</ul>`:''}
   ${today_.length?`<h2>Partidas de hoje <small>${today_.length}</small></h2>
   <p class="explain">Errou o resultado? Toque na partida pra corrigir.</p>
   <ul class="list feed hist">${today_.map((h,i)=>`<li><button data-act="hed:${S.h.indexOf(h)}"><span>${today_.length-i}. ${h.t?`<small class="hora">${esc(h.t)}</small> `:''}<span class="tag a">${SIDE.a}</span> ${placar(h.sa,h.sb,h.u)||'×'} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]} <em aria-hidden="true">✎</em></span></button></li>`).join('')}</ul>`:''}`;
 }
 const GICON='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>';
-const PRIV='<p class="explain c" style="margin-top:12px"><a href="/privacidade">Política de privacidade</a></p>';
+const PRIV='<p class="explain c" style="margin-top:12px"><a href="/guia">Como usar</a> · <a href="/privacidade">Política de privacidade</a></p>';
 const first=n=>esc(String(n||'').split(' ')[0]);
 function localCount(){const L=load();return L&&L.players&&L.players.length?{p:L.players.length,e:(L.evs||[]).length}:null}
 function vGate(){
@@ -517,7 +610,7 @@ function zerarRanking(){
 /* apaga um jogador da lista, dos times e das presenças; partidas antigas continuam guardadas */
 function delPlayer(id){
   S.players=S.players.filter(p=>p.id!==id);
-  ['present','A','B','Q'].forEach(k=>S[k]=S[k].filter(v=>v!==id));
+  ['present','A','B','Q','fora'].forEach(k=>S[k]=S[k].filter(v=>v!==id));
   S.pairs=(S.pairs||[]).filter(r=>r.a!==id&&r.b!==id);
   S.evs.forEach(e=>{if(e.paid)delete e.paid[id]});
   for(const k in (S.pres||{}))if(S.pres[k][id]){delete S.pres[k][id];if(!Object.keys(S.pres[k]).length)delete S.pres[k];if(inGroup)QF().pres(k,id,null)}
@@ -555,15 +648,18 @@ function accountBox(){
 }
 const where=id=>{const s=sideOf(id);if(s)return`<span class="tag ${s}">${SIDE[s]}</span>`;const q=S.Q.indexOf(id);return q>=0?`<span class="tag q">fila ${q+1}º</span>`:''};
 const presRow=p=>{const on=S.present.includes(p.id),ord=S.present.indexOf(p.id)+1;return`<li><button class="check ${on?'on':''}" data-act="pres:${p.id}" aria-pressed="${on}" aria-label="${on?'Marcar ausente':'Marcar presente'}: ${esc(p.n)}">${on?ord+'º':''}</button><button class="nm" data-act="editp:${p.id}">${esc(p.n)} ${on?where(p.id):''}<small>${[p.v?'convidado':'',esc(ft(p).p),ft(p).fx?'fixo':'',p.mensal?'mensalista':''].filter(Boolean).join(' · ')}</small></button></li>`};
+/* quem parou por hoje, com a volta em um toque */
+const foraBlock=()=>S.fora.length?`<div class="adm"><h2>Pararam por hoje <small>${S.fora.length}</small></h2><ul class="list pairs">${S.fora.map(id=>`<li><span>${nm(id)}</span><button class="btn sm" data-act="pres:${id}" aria-label="${nm(id)} voltou a jogar">Voltou</button></li>`).join('')}</ul></div>`:'';
 /* quem está no jogo de hoje: passo Chamada */
 function presBlock(){
-  const pres=S.present.map(P),abs=S.players.filter(p=>!isV(p)&&!S.present.includes(p.id)).sort(byName);
+  const pres=S.present.map(P),abs=S.players.filter(p=>!isV(p)&&!S.present.includes(p.id)&&!S.fora.includes(p.id)).sort(byName);
   return`<div class="adm"><h2 style="margin-top:0">Quem está no jogo <small>${pres.length}</small></h2>
   <ul class="list who">${pres.map(presRow).join('')||`<li class="empty">${S.players.length?'Ninguém marcado ainda. Toque em quem chegou aqui embaixo.':'Ninguém cadastrado ainda.'}</li>`}</ul>
   <details class="more" id="chegou"${pres.length?'':' open'}><summary>Chegou mais alguém?${abs.length?` <small>${abs.length} do grupo</small>`:''}</summary>
   ${abs.length?`<ul class="list who">${abs.map(presRow).join('')}</ul>`:''}
   <button class="btn" style="width:100%;margin-top:8px" data-act="newp:1">+ Pessoa nova</button></details>
-  <button class="btn" style="width:100%;margin-top:8px" data-act="guest">+ Convidado (não é do grupo)</button></div>`;
+  <button class="btn" style="width:100%;margin-top:8px" data-act="guest">+ Convidado (não é do grupo)</button>
+  ${pres.length?'<button class="btn" style="width:100%;margin-top:8px" data-act="sair">Alguém vai descansar?</button>':''}</div>${foraBlock()}`;
 }
 /* pontos do ranking: vitória +3, dia que jogou +1, falta -2. Com jg, conta só aquele jogo */
 function pontos(jg){
@@ -691,6 +787,9 @@ function vRegras(){
     ${S.sp==='futebol'?'':`<div><span>Vira de 2<small class="sub">precisa abrir 2 de vantagem</small></span><span class="seg"><button class="${by2()?'':'on'}" data-act="by2:0">Não</button><button class="${by2()?'on':''}" data-act="by2:1">Sim</button></span></div>`}
     <div><span>Tempo de partida<small class="sub">em minutos; zero é sem tempo</small></span><span class="step"><button data-act="dur:-1" aria-label="Menos">−</button><output>${mins||'sem'}</output><button data-act="dur:1" aria-label="Mais">+</button></span></div>
   </div>
+  <div class="card set" style="margin-top:8px">
+    <div><span>Cada confronto<small class="sub">melhor de 3: vence quem ganhar 2 jogos</small></span><span class="seg"><button class="${md3()?'':'on'}" data-act="md:1">1 jogo</button><button class="${md3()?'on':''}" data-act="md:3">Melhor de 3</button></span></div>
+  </div>
   <h2>Rodízio</h2>
   <div class="card set">
     <div><span>Quem entra</span><span class="seg"><button class="${S.rule==='fila'?'on':''}" data-act="rule:fila">Fila</button><button class="${S.rule==='sorteio'?'on':''}" data-act="rule:sorteio">Sorteio</button></span></div>
@@ -714,7 +813,7 @@ function vRegras(){
 function rulesTxt(){
   const s=sp(),t=S.tgt[S.sp],m=S.dur[S.sp]||0,house=S.house[S.sp]||[];
   const L=[`*Regras da resenha de ${s.n.toLowerCase()}*`,
-    `• Partida: ${t?`até ${t} ${s.unit}${by2()?', vira de 2':''}`:'placar livre'}${m?`, ou ${m} min`:''}`,
+    `• Partida: ${t?`até ${t} ${s.unit}${by2()?', vira de 2':''}`:'placar livre'}${m?`, ou ${m} min`:''}${md3()?'; melhor de 3 jogos':''}`,
     `• Times de ${S.per}; ${S.rule==='fila'?'quem perde vai pro fim da fila':'quem perde sai e o próximo time é sorteado'}`,
     `• ${S.max?`Máximo de ${S.max} vitórias seguidas`:'Sem limite de vitórias seguidas'}`];
   house.forEach(r=>L.push('• '+r));
@@ -849,42 +948,70 @@ function openPlayer(id,here){
 }
 function teamCard(s){const t=s==='a'?S.A:S.B,N=S.per;return`<div class="card ${s}"><h3>${SIDE[s]}</h3><p>${S.st[s]?S.st[s]+(S.st[s]>1?' seguidas':' seguida'):'sem vitória ainda'}${t.length<N&&S.Q.length?` · ${N-t.length>1?'faltam':'falta'} ${N-t.length}`:''}</p><ul class="list">${t.map(id=>`<li><span>${nm(id)}</span>${ft(id).p?`<small class="pos">${esc(ft(id).p)}</small>`:''}</li>`).join('')||'<li class="empty">vazio</li>'}</ul></div>`}
 function openDrawChoice(){
-  const n=S.present.length,vagas=2*S.per;
+  const desc=pausa(),n=S.present.length-desc.length,vagas=2*S.per;
   const impar=n===vagas+1;
-  openSheet('Quem entra no sorteio',`<h3>Quem entra no sorteio?</h3><p>São ${n} presentes pra ${vagas} vagas.${impar?` Dá pra todo mundo jogar, com um time de ${S.per+1} e outro de ${S.per}, ou 1 fica esperando.`:` ${n-vagas} ficam esperando.`}</p>
+  openSheet('Quem entra no sorteio',`<h3>Quem entra no sorteio?</h3><p>${desc.length?`<b>${estaDesc(desc)}.</b> `:''}São ${n} ${desc.length?'pra sortear em':'presentes pra'} ${vagas} vagas.${impar?` Dá pra todo mundo jogar, com um time de ${S.per+1} e outro de ${S.per}, ou 1 fica esperando.`:` ${n-vagas} ficam esperando.`}</p>
   ${impar?`<button class="btn dark" style="width:100%;margin-bottom:8px" data-act="draw:all">Todo mundo joga: ${S.per+1} contra ${S.per}</button>`:''}
-  <button class="btn ${impar?'':'dark'}" style="width:100%" data-act="draw:todos">${impar?`Sortear quem fica de fora`:`Todos os ${n} presentes`}</button>
+  <button class="btn ${impar?'':'dark'}" style="width:100%" data-act="draw:todos">${impar?`Sortear quem fica de fora`:desc.length?`Todos os ${n}`:`Todos os ${n} presentes`}</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="draw:primeiros">Só os ${vagas} que chegaram primeiro</button>
+  <button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancelar</button>`);
+}
+/* sem quem descansa, falta gente pros dois times: quem organiza escolhe */
+function openFaltaGente(){
+  const desc=pausa(),n=S.present.length-desc.length,chama=desc.slice(0,2*S.per-n);
+  openSheet('Falta gente',`<h3>Falta gente pra completar</h3><p>${estaDesc(desc)}.</p>
+  ${n>1?`<button class="btn dark" style="width:100%" data-act="draw:sem">Deixar descansar: ${Math.ceil(n/2)} contra ${Math.floor(n/2)}</button>`:''}
+  <button class="btn ${n>1?'':'dark'}" style="width:100%;margin-top:8px" data-act="draw:chama">Chamar ${chama.map(nm).join(', ')} pra jogar</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancelar</button>`);
 }
 /* cara ou coroa: quem ganha escolhe começar com a bola ou o lado */
 function openMoeda(w){
   openSheet('Cara ou coroa',`<h3>Cara ou coroa</h3><p>${SIDE.a} é cara, ${SIDE.b} é coroa. Quem ganhar escolhe: a bola ou o lado da quadra.</p>
-  ${w?`<p class="moedares" role="status">Deu ${w==='a'?'cara':'coroa'}! <span class="tag ${w}">${SIDE[w]}</span> escolhe.</p>`:''}
+  ${w?`<div class="disco ${w}" aria-hidden="true"><i class="a">Cara</i><i class="b">Coroa</i></div><p class="moedares" role="status">Deu ${w==='a'?'cara':'coroa'}! <span class="tag ${w}">${SIDE[w]}</span> escolhe.</p>`:''}
   <div class="grid2"><button class="btn ${w?'':'dark'}" data-act="moeda:joga">${w?'Jogar de novo':'Jogar a moeda'}</button><button class="btn ${w?'dark':''}" data-act="close">Pronto</button></div>`);
 }
 function openDrawn(modo){
-  const fica=`${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila`;
-  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${modo==='mix'?`De fora agora: ${nomesRitmo(S.Q)}.`:S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
+  const desc=pausa(),fila=S.Q.filter(x=>!desc.includes(x)),fica=`${fila.length} ${fila.length===1?'fica':'ficam'} na fila`;
+  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${modo==='mix'?`De fora agora: ${nomesRitmo(S.Q)}.`:fila.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(fila)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`${desc.length?'Times':'Todo mundo joga'}: ${S.A.length} contra ${S.B.length}.`}${desc.length&&modo!=='mix'?` <b>${estaDesc(desc)}.</b>`:''}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
   <div class="teams" style="margin-bottom:12px">${teamCard('a')}${teamCard('b')}</div>
   <button class="btn" style="width:100%;margin-bottom:8px" data-act="moeda">Cara ou coroa: quem escolhe a bola</button>
   <div class="grid2"><button class="btn" data-act="${modo==='mix'?'remix':'draw'+(modo?':'+modo:'')}">${modo==='mix'?'Misturar de novo':'Sortear de novo'}</button><button class="btn dark" data-act="step:placar">Bora jogar</button></div>`);
 }
 function openFinish(p){
-  const res=placar(Math.max(p.sa,p.sb),Math.min(p.sa,p.sb),p.u),titulo=`${SIDE[p.w]} venceu ${res}`;
-  if(p.noq)return openSheet('Fim de partida',`<h3>${titulo}</h3><p>Todo mundo está jogando. Como vai ser a próxima?</p>
-  <div class="grid2"><button class="btn" data-act="finmix">Misturar times</button><button class="btn dark" data-act="finok">Revanche</button></div>
-  <button class="btn" style="width:100%;margin-top:8px" data-act="finso">Só finalizar, sem próxima partida</button>
-  <button class="btn" style="width:100%;margin-top:8px" data-act="close">Voltar sem salvar</button>`);
-  const rows=p.both?`<div class="rr"><b>Campeão</b><span><span class="tag ${p.w}">${SIDE[p.w]}</span> chegou a ${S.max} vitórias seguidas: os dois times saem.</span></div>
+  const res=placar(Math.max(p.sa,p.sb),Math.min(p.sa,p.sb),p.u),titulo=`${SIDE[p.w]} venceu${res?' '+res:''}`;
+  const larg='style="width:100%;margin-top:8px"',um=p.saem.filter(x=>!p.hoje.includes(x)),saem=(um.length?`<div class="rr"><b>${um.length>1?'Descansam':'Descansa'} 1 partida</b><span>${names(um)}</span></div>`:'')+(p.hoje.length?`<div class="rr"><b>${p.hoje.length>1?'Param':'Para'} por hoje</b><span>${names(p.hoje)}</span></div>`:'');
+  const quemSai=member()?'':`<button class="btn" ${larg} data-act="sair:fim">${p.saem.length?'Mudar quem vai descansar':'Alguém vai descansar?'}</button>`;
+  const jogos=serieCom(p.w),fechou=md3()&&p.u!=='set'&&jogos[p.w]>1;
+  if(md3()&&p.u!=='set'&&!fechou&&!p.rodizio)return openSheet('Fim do jogo',`<h3>${titulo}</h3><p>Melhor de 3: <b>${serieTxt(jogos)}</b>. Vence quem ganhar 2 jogos.</p>${saem?`<div class="rot2">${saem}</div>`:''}
+  <button class="btn dark big-btn" style="width:100%" data-act="finde">Próximo jogo, mesmos times</button>${quemSai}
+  <button class="btn" ${larg} data-act="finrod">Parar por aqui e trocar os times</button>
+  <button class="btn" ${larg} data-act="close">Voltar sem salvar</button>`);
+  const sub=fechou?`Fechou a melhor de 3: ${serieTxt(jogos)}. `:'';
+  if(p.noq)return openSheet('Fim de partida',`<h3>${titulo}</h3><p>${sub}${p.saem.length?'Ninguém na fila.':'Todo mundo está jogando.'} Como vai ser a próxima?</p>${saem||p.refeito?`<div class="rot2">${saem}${p.refeito?`<div class="rr"><b>Novo ${SIDE.a}</b><span>${names(p.A)}</span></div><div class="rr"><b>Novo ${SIDE.b}</b><span>${names(p.B)}</span></div>`:''}</div>`:''}
+  <div class="grid2"><button class="btn" data-act="finmix">Misturar times</button><button class="btn dark" data-act="finok">${p.refeito?'Jogar assim':'Revanche'}</button></div>${quemSai}
+  <button class="btn" ${larg} data-act="finso">Só finalizar, sem próxima partida</button>
+  <button class="btn" ${larg} data-act="close">Voltar sem salvar</button>`);
+  const rows=p.both||p.refeito?`${p.both?`<div class="rr"><b>Campeão</b><span><span class="tag ${p.w}">${SIDE[p.w]}</span> chegou a ${S.max} vitórias seguidas: os dois times saem.</span></div>`:''}
     <div class="rr"><b>Novo ${SIDE.a}</b><span>${names(p.A)}</span></div><div class="rr"><b>Novo ${SIDE.b}</b><span>${names(p.B)}</span></div>`
     :`<div class="rr"><b>Fica</b><span><span class="tag ${p.w}">${SIDE[p.w]}</span> ${p.streak}ª vitória seguida</span></div>
+    ${p.sub.length?`<div class="rr"><b>Completa o ${SIDE[p.w]}</b><span>${names(p.sub)}</span></div>`:''}
     <div class="rr"><b>Saem</b><span>${p.back.length?nomesRitmo(p.out,true):names(p.out)}</span></div><div class="rr"><b>Entram</b><span>${names(p.inn)}</span></div>
     ${p.back.length?`<div class="rr"><b>Continuam</b><span>${names(p.back)} <small>(do ${SIDE[p.l]})</small></span></div>`:''}`;
-  openSheet('Fim de partida',`<h3>${titulo}</h3><p>Confira o rodízio antes da próxima partida.</p><div class="rot2">${rows}<div class="rr"><b>Fila</b><span>${names(p.Q)}</span></div></div>
-  <div class="grid2"><button class="btn" data-act="close">Voltar ao jogo</button><button class="btn dark" data-act="finok">Confirmar rodízio</button></div>
-  ${p.both?'':`<button class="btn" style="width:100%;margin-top:8px" data-act="finok:mix">Sortear quem sai e os times</button><p class="explain" style="margin-top:6px">Vale pra todos, até quem ganhou. Sai quem está há mais jogos seguidos sem descansar.</p>`}
-  <button class="btn" style="width:100%;margin-top:8px" data-act="finso">Só finalizar, sem rodízio</button>`);
+  openSheet('Fim de partida',`<h3>${titulo}</h3><p>${sub}Confira o rodízio antes da próxima partida.</p><div class="rot2">${saem}${rows}<div class="rr"><b>Fila</b><span>${names(p.Q)}</span></div></div>
+  <div class="grid2"><button class="btn" data-act="close">Voltar ao jogo</button><button class="btn dark" data-act="finok">Confirmar rodízio</button></div>${quemSai}
+  <button class="btn" ${larg} data-act="finde">Salvar e manter os mesmos times</button>
+  ${p.both?'':`<button class="btn" ${larg} data-act="finok:mix">Sortear quem sai e os times</button><p class="explain" style="margin-top:6px">Vale pra todos, até quem ganhou. Sai quem está há mais jogos seguidos sem descansar.</p>`}`);
+}
+/* quem vai descansar: {id: false = 1 partida, true = o resto do dia}. No fim da partida, só muda o plano; fora dali, sai na hora */
+let saem={},noFim=false;
+const saemIds=()=>Object.keys(saem).map(Number),saemHoje=()=>saemIds().filter(id=>saem[id]);
+function openSair(){
+  const el=sheet.firstElementChild,aberto=el&&el.getAttribute('aria-label')==='Quem vai descansar';
+  const ids=[...S.A,...S.B,...S.Q],todos=[...ids,...S.present.filter(x=>!ids.includes(x))],n=saemIds().length;
+  const html=`<h3>Quem vai descansar?</h3><p>Fica fora de 1 partida e volta sozinho pro fim da fila. Não conta falta.</p>
+  <ul class="list ci sair">${todos.map(id=>{const on=id in saem,dia=saem[id];return`<li><button class="mk ${on?'vai':''}" data-act="saix:${id}" aria-pressed="${on}"><span>${nm(id)} ${where(id)}</span><em>${on?'✓':''}</em></button>${on?`<span class="seg"><button class="${dia?'':'on'}" data-act="said:${id}:0" aria-pressed="${!dia}">1 partida</button><button class="${dia?'on':''}" data-act="said:${id}:1" aria-pressed="${!!dia}">Parou por hoje</button></span>`:''}</li>`}).join('')}</ul>
+  <div class="grid2 preso"><button class="btn" data-act="${noFim?'sairvolta':'close'}">Voltar</button><button class="btn dark" data-act="sairok" ${n||noFim||descansam().length?'':'disabled'}>Pronto</button></div>`;
+  if(aberto){const y=el.scrollTop;el.innerHTML=html;el.scrollTop=y}else openSheet('Quem vai descansar',html);
 }
 
 /* corrigir uma partida que já terminou: vencedor e placar */
@@ -1102,7 +1229,7 @@ function vAgenda(){
   return`${joinNote()}${installNote()}${novas.length?`<div class="note nov"><span><b>Novidades</b>${novas.map(t=>`<br>• ${esc(t)}`).join('')}</span><button class="btn sm" data-act="novok">Ok</button></div>`:''}
   ${pushPode()?`<div class="note"><span>Quer aviso no celular quando cancelarem um jogo, abrir vaga pra você ou tiver jogo novo?</span><span class="row" style="flex-wrap:nowrap"><button class="btn sm dark" data-act="push">Avisar no celular</button><button class="btn sm" data-act="nopush" aria-label="Dispensar">×</button></span></div>`:''}${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   <h2 style="margin-top:0">Próximos jogos <small>${visitor()?'':'<button class="btn sm dark" data-act="evnew">+ Novo jogo</button>'}${visitor()?'<button class="btn sm" data-act="nick">Meu nome</button>':''}</small></h2>
-  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Grupo, depois crie o primeiro jogo aqui.'+(inGroup?'':' Quer ver como fica? Grupo › Ajustes › Carregar exemplo.')+'</span></div>')}</div>
+  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Grupo, depois crie o primeiro jogo aqui.'+(inGroup?'':' Pra ver como funciona, use o exemplo.')+'</span></div>'+(inGroup?'':'<button class="btn dark" data-act="demo">Ver com um exemplo</button>'))}</div>
   ${past.length?`<h2>Já rolaram <small>${past.length}</small></h2><div class="list past" style="display:grid;gap:10px">${past.map(e=>ecard(e,false)).join('')}</div>`:''}`;
 }
 let ciOff=[];
@@ -1121,7 +1248,7 @@ function startEv(e,came){
   const miss=e.conf.filter(x=>!came.includes(x)),k=occ(e);
   [...e.conf,...e.wait].forEach(id=>setNf(k,id,miss.includes(id)));
   S.sp=e.sp;S.stat=SP[e.sp].stats[0][0];
-  S.present=[...came];S.A=[];S.B=[];S.Q=[...came];S.st={a:0,b:0};S.dia=today();newMatch();
+  S.present=[...came];S.fora=[];S.A=[];S.B=[];S.Q=[...came];S.st={a:0,b:0};S.dia=today();newMatch();
   S.toast=`${came.length} de “${esc(e.n)}” chegaram.`+(miss.length?` Falta anotada: ${miss.map(nm).join(', ')}.`:'')+' Chegou mais alguém? Marque aqui embaixo. Depois é só sortear.';
   S.live=e.id;S.evOpen=e.id;S.tab='agenda';S.step='chamada';
 }
@@ -1138,16 +1265,17 @@ function render(){
   const chegou=$('chegou')&&$('chegou').open; // marcando quem chegou, a lista continua aberta
   $('view').innerHTML=(S.tab==='galera'?vGalera:vAgenda)();
   if(chegou&&$('chegou'))$('chegou').open=true;
-  lastSide=null;
+  if(window.QF_REFEZ)QF_REFEZ();
 }
 
 document.addEventListener('click',ev=>{
   const el=ev.target.closest('[data-act]');
-  if(!el){if(ev.target===sheet)closeSheet();return}
+  if(!el){if(ev.target===sheet)fechaQuem();return}
   const [a,x,y,z]=el.dataset.act.split(':');
   const N=S.per;
   if(ready()&&SCORE.includes(a)&&!canScore()){S.toast=QF().group.marcador?'Outra pessoa está marcando o placar. Toque em “Eu marco” pra assumir.':'Toque em “Eu marco o placar” pra marcar.';closeSheet();render();return}
-  if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback step grpseg grpsp close toast sf stat evinv evcopy rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom meu pfsp lado delacc delauth'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
+  if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback step grpseg grpsp close toast sf stat evinv evcopy rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom meu pfsp lado som delacc delauth'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
+  if(plan&&(['finok','finmix','finso','finde','finrod','sairvolta'].includes(a)||a==='sairok'&&noFim&&plan.m!==S.m)&&!planoVale())return;
   switch(a){
     case'signin':QF().signIn();return;
     case'signout':QF().signOut();return;
@@ -1203,11 +1331,28 @@ document.addEventListener('click',ev=>{
     case'editp':openPlayer(+x);return;
     case'finok':closeSheet();if(plan){const mix=x==='mix';
       if(mix){ // todo mundo em quadra pode sair; quem estava esperando entra primeiro
-        const ordem=[...(S.rule==='fila'?S.Q:porDescanso(S.Q,true)),...porDescanso([...S.A,...S.B],true)];
-        [plan.A,plan.B]=mixTeams(ordem.slice(0,2*N),S.A,true);plan.Q=ordem.slice(2*N);plan.st={a:0,b:0};plan.msg='Times sorteados de novo.'}
-      applyPlan(plan);plan=null;if(mix){save();render();openDrawn('mix');return}}break;
-    case'remix':[S.A,S.B]=mixTeams([...S.A,...S.B],S.A);save();render();openDrawn('mix');return;
-    case'finso':closeSheet();if(plan){saveMatch(plan);plan=null;S.st={a:0,b:0};newMatch();S.toast='Partida salva. Os times continuam como estão.'}break;
+        const ordem=[...(S.rule==='fila'?S.Q:porDescanso(S.Q,true)),...porDescanso([...S.A,...S.B],true)].filter(id=>!plan.saem.includes(id));const pausa=plan.saem.filter(id=>!plan.hoje.includes(id));
+        [plan.A,plan.B]=mixTeams(ordem.slice(0,2*N),S.A,true);plan.Q=[...ordem.slice(2*N),...pausa];plan.st={a:0,b:0};plan.msg='Times sorteados de novo.'}
+      applyPlan(plan);plan=null;if(mix){save();render();openDrawn('mix');gesto('sorteio',S.A.length+S.B.length);return}}break;
+    case'remix':[S.A,S.B]=mixTeams([...S.A,...S.B],S.A);save();render();openDrawn('mix');gesto('sorteio',S.A.length+S.B.length);return;
+    case'finso':closeSheet();if(plan){const{saem:ids,hoje}=plan;saveMatch(plan);plan=null;S.st={a:0,b:0};newMatch();S.toast='Partida salva.'+(saiEntre(ids,hoje)||' Os times continuam como estão.')}break;
+    case'finde':closeSheet();if(plan){const{saem:ids,hoje,w,l}=plan;
+      // no meio da melhor de 3 a sequência espera o confronto acabar; fora dela, cada partida conta
+      if(!(md3()&&plan.u!=='set'&&serieCom(w)[w]<2)){S.st[w]++;S.st[l]=0}
+      saveMatch(plan);plan=null;newMatch();gesto('nova');S.toast='Partida salva, placar zerado.'+(saiEntre(ids,hoje)||' Os times são os mesmos.')}break;
+    case'finrod':if(plan){plan.rodizio=true;openFinish(plan)}return;
+    case'zplacar':openConfirm('Zerar o placar?','Volta pra 0 × 0 com os mesmos times. Esta partida não é salva. Os pontos já anotados de cada pessoa continuam nas estatísticas. Pra guardar o resultado, use Terminar partida.','zplacarok','Zerar placar');return;
+    case'zplacarok':closeSheet();recomeca();gesto('nova');S.toast='Placar zerado. Os times são os mesmos.';break;
+    case'sair':noFim=x==='fim'&&!!plan;saem={};(noFim?plan.saem:descansam()).forEach(id=>saem[id]=noFim&&plan.hoje.includes(id));openSair();return;
+    case'saix':if(x in saem)delete saem[x];else saem[x]=false;openSair();return;
+    case'said':saem[x]=y==='1';openSair();return;
+    case'sairvolta':if(plan)openFinish(plan);return;
+    case'sairok':{const ids=saemIds().filter(id=>S.present.includes(id)),hoje=saemHoje().filter(id=>ids.includes(id));
+      if(noFim&&plan){const{sa,sb,u,w,rodizio}=plan;plan=Object.assign(makePlan(w,ids,hoje),{sa,sb,u,rodizio});openFinish(plan);return}
+      closeSheet();saem={};
+      const espera=ids.filter(id=>S.Q.includes(id)&&!hoje.includes(id)),t=trocaTxt(sai(ids,hoje));
+      S.saiu.p={m:S.m,ids:espera};S.toast=ids.length?saiuTxt(ids,hoje)+t:'';break}
+    case'md':S.md[S.sp]=+x;break;
     case'evcopy':{const e=evById(x);try{navigator.clipboard.writeText(inviteTxt(e)).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
     case'evdelok':closeSheet();if(!member())presKeys(x).forEach(k=>{for(const pid in S.pres[k]){const p=S.players.find(p=>p.id===+pid);if(p&&temFalta(k,pid))p.furos=(p.furos||0)+1}});S.evs=S.evs.filter(e=>e.id!==x);if(S.live===x)S.live=null;evSync(x,null,presKeys(x));S.evOpen=null;break;
     case'evedit':openEvForm(evById(x));return;
@@ -1252,9 +1397,9 @@ document.addEventListener('click',ev=>{
       save();openPlayer(id);render();return}
     case'evstart':{const e=evById(x);if(e){const r=presOf(e);ciOff=[...e.wait,...e.conf.filter(id=>r[id]&&r[id].nf)];openCheckin(e)}return}
     case'add':addScore(x,+y);return;
-    case'minus':{const l=S.ev.filter(e=>e.m===S.m&&e.sc&&e.side===x).pop();if(l)S.ev=S.ev.filter(e=>e!==l);break}
-    case'who':{const e=S.ev.find(e=>e.id===pending);if(e)e.pid=+x;closeSheet();break}
-    case'close':closeSheet();break;
+    case'minus':{const l=S.ev.filter(e=>e.m===S.m&&e.sc&&e.side===x).pop();if(l){S.ev=S.ev.filter(e=>e!==l);gesto('menos',x)}break}
+    case'who':{const e=S.ev.find(e=>e.id===pending);if(e){e.pid=+x;gesto('autor',{id:e.pid,lado:e.side,n:P(e.pid).n,v:e.v})}fechaQuem();return}
+    case'close':if(pending!==null){fechaQuem();return}closeSheet();break;
     case'pl':openPl(+x);return;
     case'st':addStat(+x,y,+z);return;
     case'undo':S.ev.pop();break;
@@ -1265,7 +1410,7 @@ document.addEventListener('click',ev=>{
     case'su':draft={u:x==='set'?'set':'',a:0,b:0,w:null};openScore();return;
     case'fw':if(!draft)return;draft.w=x; // escolheu o vencedor: se o placar diz o contrário, troca os números
       if(draft.a!==draft.b&&(draft.a>draft.b?'a':'b')!==x){[draft.a,draft.b]=[draft.b,draft.a];$('sc-a').value=draft.a;$('sc-b').value=draft.b}scoreLabel();return;
-    case'fok':{const{a,b,u,w}=draft||{};if(!w||a===b&&a>0)return;plan=makePlan(w);Object.assign(plan,{sa:a,sb:b,u});openFinish(plan);return}
+    case'fok':{const{a,b,u,w}=draft||{};if(!w||a===b&&a>0)return;plan=makePlan(w,descansam());Object.assign(plan,{sa:a,sb:b,u});openFinish(plan);gesto('fim');return}
     case'hed':{const h=S.h[+x];if(!h)return;if(member())return;hd={i:+x,w:h.w,a:h.sa||0,b:h.sb||0,u:h.u||'',t:h.t||''};openHist();return}
     case'hw':if(hd&&!member()){hd.w=x;if(hd.a!==hd.b&&(hd.a>hd.b?'a':'b')!==x)[hd.a,hd.b]=[hd.b,hd.a];openHist()}return;
     case'hst':if(hd&&!member())setHd(x,hd[x]+ +y);return;
@@ -1280,14 +1425,19 @@ document.addEventListener('click',ev=>{
     case'maook':closeSheet();usarMao();S.toast='';break;
     case'toast':S.toast='';break;
     case'lado':{const on=!document.body.classList.contains('inv');trocado(on);try{localStorage.setItem(LADO,on?'1':'0')}catch(e){}return}
-    case'moeda':openMoeda(x?(Math.random()<.5?'a':'b'):'');return;
-    case'clk':{const c=S.clk;if(c.run){c.left=clockLeft();c.run=false}else{c.at=Date.now();c.run=true}break}
+    case'moeda':{const w=x?(Math.random()<.5?'a':'b'):'';openMoeda(w);if(w)gesto('moeda',w);return}
+    case'som':QF_SOM.troca();render();return;
+    case'clk':{const c=S.clk;if(c.run){c.left=clockLeft();c.run=false}else{c.at=Date.now();c.run=true;if(window.QF_SOM)QF_SOM.prepara()}break}
     case'clkr':S.clk={left:durS(),run:false,at:0};break;
     case'pres':togglePres(+x);return;
-    case'draw':{if(S.present.length<2){closeSheet();S.toast='Marque quem está no jogo antes de sortear.';break}if(!x&&S.present.length>2*N){openDrawChoice();return}
-      const todos=x==='todos',all=x==='all',ids=all?[...S.present]:(todos?porDescanso(S.present):S.present).slice(0,2*N),[p,q]=balance(ids,all?Math.ceil(ids.length/2):N,S.A);
-      S.A=p;S.B=q;S.Q=S.present.filter(v=>!ids.includes(v));S.st={a:0,b:0};newMatch();S.toast='';closeSheet();save();render();openDrawn(x);return}
-    case'fill':['A','B'].forEach(k=>{while(S[k].length<N&&S.Q.length)S[k].push(S.Q.shift())});break;
+    case'draw':{if(S.present.length<2){closeSheet();S.toast='Marque quem está no jogo antes de sortear.';break}
+      const desc=pausa(),livres=S.present.filter(v=>!desc.includes(v));
+      if(desc.length&&livres.length<2*N&&!['sem','chama'].includes(x)){openFaltaGente();return}
+      if(!x&&livres.length>2*N){openDrawChoice();return}
+      const todos=x==='todos',all=x==='all'||x==='sem',ids=all?livres:[...(todos?porDescanso(livres):livres),...(x==='chama'?desc:[])].slice(0,2*N),[p,q]=balance(ids,all?Math.ceil(ids.length/2):N,S.A);
+      S.A=p;S.B=q;S.Q=[...livres,...desc].filter(v=>!ids.includes(v));S.st={a:0,b:0};recomeca(true);S.toast='';closeSheet();save();render();openDrawn(x);gesto('sorteio',S.A.length+S.B.length);return}
+    case'fill':{const desc=pausa();S.toast='';
+      ['A','B'].forEach(k=>{while(S[k].length<N){const v=S.Q.find(v=>!desc.includes(v));if(!v){if(desc.length)S.toast=estaDesc(desc)+'. Pra chamar agora, use Montar na mão.';break}S.Q=S.Q.filter(q=>q!==v);S[k].push(v)}});break}
     case'rule':S.rule=x;break;
     case'per':setSize(N+ +x);break;
     case'max':S.max=Math.min(9,Math.max(0,S.max+ +x));break;
@@ -1383,8 +1533,8 @@ document.addEventListener('input',ev=>{
   if(ev.target.id==='ef-date'){const d=ev.target.value.replace(/\D/g,'').slice(0,8);ev.target.value=d.length>4?d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4):d.length>2?d.slice(0,2)+'/'+d.slice(2):d}
 });
 document.addEventListener('change',ev=>{if(ev.target.id==='hs-t'&&hd){hd.t=ev.target.value;return}if(/^hs-[ab]$/.test(ev.target.id)&&hd){openHist();return}if(ev.target.id==='histp'){histP=+ev.target.value;render();return}if(ev.target.id==='tsize'){if(member())return;setSize(+ev.target.value);save();render();return}if(ev.target.id==='ef-grupo'){const g=myGroups.find(g=>g.gid===ev.target.value);if(g)$('ef-conv').innerHTML=convTxt(g.nome,g.pessoas)}if(ev.target.id==='ef-rep')$('evf').dataset.rep=ev.target.value;if(ev.target.id==='ef-pay')$('evf').dataset.pay=ev.target.value});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
-setInterval(()=>{const c=$('clk');if(c&&S.clk.run){c.textContent=fmt(clockLeft());if(clockLeft()<=0){S.clk.left=0;S.clk.run=false;save();render()}}},250);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')fechaQuem()});
+setInterval(()=>{const c=$('clk');if(c&&S.clk.run){c.textContent=fmt(clockLeft());if(clockLeft()<=0){S.clk.left=0;S.clk.run=false;save();render();if(canScore())gesto('tempo')}}},250);
 
 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&(!inGroup||ready())&&autoDia()){save();render()}});
@@ -1403,7 +1553,10 @@ function limpa(){
   const num=v=>+v||0,hora=t=>typeof t==='string'&&/^\d{2}:\d{2}$/.test(t)?t:'',ids=l=>Array.isArray(l)?l.filter(Number.isInteger):[];
   const c=S.clk||{},st=S.st||{};
   S.m=num(S.m);S.st={a:num(st.a),b:num(st.b)};S.clk={left:num(c.left),run:!!c.run,at:num(c.at)};
-  ['A','B','Q'].forEach(k=>S[k]=ids(S[k]));
+  ['A','B','Q','fora'].forEach(k=>S[k]=ids(S[k]));if(!S.md||typeof S.md!=='object')S.md={};
+  if(!S.saiu||!S.saiu.m||typeof S.saiu.m!=='object')S.saiu={d:'',m:{},p:null};
+  // versão antiga do app não conhece esta lista: não limpa quando vira o dia nem quando a pessoa volta
+  S.fora=S.saiu.d===today()?S.fora.filter(id=>!(S.present||[]).includes(id)):[];
   (S.h||[]).forEach(h=>{h.a=ids(h.a);h.b=ids(h.b);['m','sa','sb'].forEach(k=>{if(k in h)h[k]=num(h[k])});if('t' in h)h.t=hora(h.t)});
   (S.ev||[]).forEach(e=>{e.v=num(e.v);if(e.side!=='a'&&e.side!=='b')e.side=null;if(!Number.isInteger(e.pid))e.pid=null;e.t=hora(e.t)});
   S.evs.forEach(e=>{e.id=String(e.id).replace(/[^\w-]/g,'');['vagas','min'].forEach(k=>e[k]=num(e[k]));['t','f'].forEach(k=>e[k]=hora(e[k])||'00:00')});
@@ -1423,7 +1576,7 @@ function migrate(){
 /* Voltar do Android e do navegador: fecha o modal, sai do jogo aberto, volta pra Agenda; na Agenda deixa sair. */
 history.replaceState({qf:0},'');history.pushState({qf:1},'');
 window.addEventListener('popstate',()=>{
-  if(sheet.classList.contains('on'))closeSheet();
+  if(sheet.classList.contains('on'))fechaQuem();
   else if(S.tab==='agenda'&&S.evOpen){S.evOpen=null;save();render()}
   else if(S.tab!=='agenda'){S.tab='agenda';$('view').scrollTop=0;save();render()}
   else return;

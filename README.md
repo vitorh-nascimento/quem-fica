@@ -8,7 +8,7 @@ agenda dos jogos, quem vai, sorteio de times com rodízio, placar, ranking e reg
 Roda no navegador de qualquer celular (iPhone e Android) e pode ser instalado na tela de início como um app.
 É todo em português do Brasil: R$ 12,50, datas dd/mm e horário 24h.
 
-## Como está hoje (v0.12)
+## Como está hoje (v0.13)
 
 - **Grupo com login Google:** o organizador cria o grupo, manda o link de convite no WhatsApp
   e cada um confirma presença pelo próprio celular. A lista atualiza ao vivo pra todo mundo.
@@ -16,6 +16,8 @@ Roda no navegador de qualquer celular (iPhone e Android) e pode ser instalado na
 - **Tudo dentro do jogo:** presença, chamada, times, placar, ranking e regras. Dá pra editar o jogo ou cancelar só a semana.
 - **Times:** sorteio que respeita fixos, times mistos e duplas e evita repetir parceiros do dia, ou montagem na mão.
 - **Rodízio:** sai quem está há mais jogos seguidos sem descansar, e o app mostra o motivo.
+- **Descansar:** quem pede fica fora de 1 partida e volta sozinho pro fim da fila, sem falta.
+- **Melhor de 3:** os times só trocam com 2 vitórias. Também dá pra repetir os times uma vez ou zerar o placar.
 - **Placar e ranking:** lances por pessoa, histórico de partidas e pontos por vitória, dia jogado e falta.
 - **Pix no jogo:** copia e cola com o valor certo. O dinheiro vai direto pra quem organiza, sem passar pelo app.
 - **Permissões:** o dono, quem organiza, quem joga e quem entrou só pra um jogo podem coisas diferentes, e as regras do banco garantem isso.
@@ -41,6 +43,7 @@ web/                 o app (é isso que vai pro ar)
   privacidade.html   política de privacidade e exclusão de conta
   styles.css         visual
   app.js             toda a lógica
+  movimento.js       animações e sons
   cloud.js           login Google e sincronização (Firebase)
   firebase-config.js configuração pública do Firebase (null = sem conta)
   sw.js              service worker (offline)

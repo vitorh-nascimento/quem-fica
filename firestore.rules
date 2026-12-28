@@ -24,7 +24,8 @@ service cloud.firestore {
     function anon() { return request.auth.token.firebase.sign_in_provider == 'anonymous'; }
     function grupo(gid) { return get(/databases/$(database)/documents/grupos/$(gid)).data; }
     function isMember(gid) { return signed() && request.auth.uid in grupo(gid).membros; }
-    function isAdmin(gid) { return signed() && request.auth.uid in grupo(gid).admins; }
+    // organizador precisa ainda ser membro: numa versão antiga, quem saía do grupo continuava na lista de admins
+    function isAdmin(gid) { return isMember(gid) && request.auth.uid in grupo(gid).admins; }
     function isMarcador(gid) {
       return signed() && request.auth.uid in grupo(gid).membros && grupo(gid).get('marcador', null) == request.auth.uid;
     }
@@ -275,7 +276,7 @@ service cloud.firestore {
 
       allow update: if signed() && (
         // organizador: tudo, menos tirar o dono e reaproveitar convite
-        (request.auth.uid in resource.data.admins
+        (request.auth.uid in resource.data.admins && request.auth.uid in resource.data.membros
           && request.resource.data.dono == resource.data.dono
           && resource.data.dono in request.resource.data.admins
           && resource.data.dono in request.resource.data.membros

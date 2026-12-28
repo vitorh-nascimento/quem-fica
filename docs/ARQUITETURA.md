@@ -44,6 +44,7 @@ Celular (Safari / Chrome)
 | `privacidade.html` | Política de privacidade e como excluir a conta. Abre em `/privacidade`. Mudou o que o app guarda? Mude aqui também. |
 | `styles.css` | Visual. Cores claras e escuras em variáveis CSS (`--ld*`), sem `light-dark()`, pra funcionar no iOS 16. |
 | `app.js` | Estado, regras, telas e eventos. Detalhes abaixo. |
+| `movimento.js` | Animações e sons. O `app.js` chama `gesto(nome, detalhe)` depois de um toque. Sem este arquivo, o app funciona igual. O som é gerado no navegador (Web Audio) e a escolha do botão **Som** fica só no aparelho. |
 | `cloud.js` | Módulo que liga o Firebase: login, grupo, convite, membros e sincronização. Expõe `window.QF_CLOUD` e avisa o `app.js` pelo evento `qfcloud`. |
 | `firebase-config.js` | Configuração pública do projeto Firebase. `null` = modo sem conta. Ver [FIREBASE.md](FIREBASE.md). |
 | `sw.js` | Service worker: busca a versão nova na rede e usa o cache quando não há internet. |
@@ -69,8 +70,11 @@ Celular (Safari / Chrome)
 | `evs[]` | Jogos da agenda: `{id, n, sp, rep (semanal), dow, date (aaaa-mm-dd), t, f (hh:mm), loc, addr, vagas, min, pay ('free'/'per'/'mensal'), val, mval, prazo (h), paid{}, cx[] (datas canceladas), by (uid de quem criou, se não foi o organizador)}` |
 | `pres{}` | Respostas de presença por ocorrência (abaixo). |
 | `present[]`, `A[]`, `B[]`, `Q[]` | Presentes do dia, time Laranja, time Azul e fila, por id de jogador. |
+| `fora[]` | Quem parou de jogar hoje, por id. Zera na chamada e na virada do dia. Só quem organiza grava. |
+| `md{}` | Melhor de 3 por esporte (`{volei: 3}`). A contagem de jogos não é gravada: `serie()` calcula pelo histórico do dia, porque quem só marca o placar não pode gravar campo novo. |
 | `ev[]`, `h[]` | Lances (pontos e estatísticas) e histórico de partidas. |
 | `sp`, `per`, `rule`, `max`, `tgt{}`, `by2{}`, `dur{}` | Esporte atual e regras: jogadores por time, fila ou sorteio, vitórias seguidas, placar, vira de 2, tempo. |
+| `saiu{d, m, p}` | Quem saiu no dia `d` e em que partida (`m[id]`). `p` guarda quem está na fila e pediu pra não entrar na próxima (`{m: partida, ids}`); `r` guarda quem descansa na partida atual, para o Sortear e o Completar não chamarem. Descansar 1 partida é só ir pro fim de `Q`. Segura a contagem da melhor de 3 e faz `fora[]` valer só naquele dia. |
 | `mix`, `pairs[]`, `house{}` | Times mistos, regras de dupla e regras da casa por esporte. |
 | `live` | Id do jogo que está rolando hoje (vai pra nuvem). |
 | `tab`, `evOpen`, `step`, `toast`, `noInstall` | Estado da interface. |
