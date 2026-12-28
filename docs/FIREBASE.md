@@ -12,7 +12,7 @@ Para ligar o grupo compartilhado, siga os passos abaixo uma vez. Tudo cabe no pl
 
 1. **Authentication › Começar › Método de login › Google › Ativar.**
 2. Escolha o e-mail de suporte e salve.
-3. **Authentication › Configurações › Domínios autorizados:** adicione o domínio da Vercel (ex.: `quem-fica-app.vercel.app`) e o domínio próprio, se tiver. Confira o endereço no painel da Vercel: sem o `-app`, o endereço é de outro site e não deve ser autorizado.
+3. **Authentication › Configurações › Domínios autorizados:** `quem-fica.web.app` já vem na lista. Adicione o domínio próprio, se tiver.
 
 ## 3. Criar o banco
 
@@ -27,7 +27,7 @@ Para ligar o grupo compartilhado, siga os passos abaixo uma vez. Tudo cabe no pl
 ```js
 window.QF_FIREBASE = {
   apiKey: '...',
-  authDomain: 'quem-fica-app.vercel.app',   // ver passo 6
+  authDomain: 'quem-fica.web.app',   // ver passo 6
   projectId: '...',
   appId: '...'
 };
@@ -112,7 +112,7 @@ npx.cmd firebase-tools deploy --only functions
 ```
 
 4. Atualize `web/privacidade.html`: o app passa a guardar o código de aviso de cada aparelho.
-5. Faça o deploy na Vercel (a chave nova precisa chegar no app) e, no celular, toque em **Avisar no celular** na Agenda.
+5. Publique o app (a chave nova precisa chegar no app) e, no celular, toque em **Avisar no celular** na Agenda.
 
 O que cada função faz:
 - `avisaJogos` (quando muda o grupo): jogo novo → avisa a galera (menos quem criou); data nova em `cx` → avisa que o jogo foi cancelado.
@@ -128,31 +128,17 @@ Limites:
 O Safari bloqueia o login quando ele acontece em outro domínio (`<projeto>.firebaseapp.com`).
 A solução é fazer o login passar pelo próprio domínio do app:
 
-1. Em `web/firebase-config.js`, use o domínio da Vercel em `authDomain` (como no exemplo acima).
-2. Em `vercel.json`, adicione dentro do objeto principal (troque `SEU-PROJETO` pelo `projectId`):
+1. Em `web/firebase-config.js`, use o endereço do app em `authDomain` (como no exemplo acima). O Firebase Hosting já atende o `/__/auth` sozinho.
+2. No [Google Cloud Console](https://console.cloud.google.com/apis/credentials?project=quem-fica), abra o cliente OAuth "Web client" e confira se `https://quem-fica.web.app/__/auth/handler` está em **URIs de redirecionamento autorizados** (adicionado em 28/12/2026). Sem isso, o Google recusa o login (`redirect_uri_mismatch`).
+3. Publique: `npx.cmd firebase-tools deploy --only hosting`. Isso não mexe no banco.
 
-```json
-"rewrites": [
-  { "source": "/__/auth/:path*", "destination": "https://SEU-PROJETO.firebaseapp.com/__/auth/:path*" }
-]
-```
+### Endereço antigo (Vercel)
 
-3. No Google Cloud Console (**APIs e serviços › Credenciais › cliente OAuth "Web client"**),
-   adicione em **URIs de redirecionamento autorizados**: `https://quem-fica-app.vercel.app/__/auth/handler`.
-
-### Endereço do Firebase Hosting (quem-fica.web.app)
-
-O `firebase.json` já publica a pasta `web/` com os mesmos cabeçalhos do `vercel.json`. Mudou um, mude o outro.
-
-1. No [Google Cloud Console](https://console.cloud.google.com/apis/credentials?project=quem-fica), abra o cliente OAuth "Web client" e adicione em **URIs de redirecionamento autorizados**: `https://quem-fica.web.app/__/auth/handler`. Não apague os que já estão lá. Sem isso, o Google recusa o login nesse endereço (`redirect_uri_mismatch`, conferido em 28/12/2026).
-2. Publique: `npx.cmd firebase-tools deploy --only hosting`. Isso não mexe na Vercel nem no banco.
-3. No celular, abra https://quem-fica.web.app, entre com o Google e abra um convite.
-
-O domínio já está autorizado no login e a chave já aceita esse endereço. A Vercel publica sozinha a cada merge na `main`; o Firebase Hosting, só com o comando do passo 2.
+Até 28/12/2026 o app ficava em `quem-fica-app.vercel.app`. Agora a Vercel publica só a pasta `desvio/`, que abre o mesmo link no endereço novo, avisa quem tem dados salvos sem conta e apaga a cópia antiga do app no celular. Não apague o projeto da Vercel enquanto houver gente usando links antigos.
 
 ## 7. Conferir
 
-1. Faça o deploy na Vercel e abra o app.
+1. Publique o app e abra o app.
 2. Entre com o Google, crie o grupo (dá pra levar os dados que já estão no aparelho) e copie o link de convite.
 3. Abra o link em outro celular, entre com outra conta e toque em **Vou** num jogo. Deve aparecer na hora no primeiro celular.
 
@@ -172,8 +158,7 @@ Se terminar com "A chave só aceita os endereços do app", não precisa mudar na
 
 1. Abra https://console.cloud.google.com/apis/credentials?project=quem-fica e clique na chave que começa com `AIzaSyCM` (costuma se chamar "Browser key"). Tire um print da tela antes de mudar.
 2. Em **Restrições do aplicativo**, escolha **Sites** e adicione, um por um:
-   - `https://quem-fica-app.vercel.app` e `https://quem-fica-app.vercel.app/*` (o app; o login também passa por ele)
-   - `https://quem-fica-mu.vercel.app` e `https://quem-fica-mu.vercel.app/*` (endereço antigo, enquanto estiver no ar)
+   - `https://quem-fica.web.app` e `https://quem-fica.web.app/*` (o app; o login também passa por ele)
    - `https://quem-fica.firebaseapp.com` e `https://quem-fica.firebaseapp.com/*` (endereço de login do Firebase, de reserva)
    - `http://localhost:5173` e `http://localhost:5173/*` (testes no computador)
 3. Em **Restrições de API**, escolha **Restringir chave** e deixe marcadas pelo menos estas três. Se já houver outras na lista, pode deixar.
@@ -190,7 +175,7 @@ Se terminar com "A chave só aceita os endereços do app", não precisa mudar na
 
 **Para desfazer:** na mesma tela, escolha **Nenhum** em Restrições do aplicativo, volte as APIs como estavam no print e clique em **Salvar**.
 
-Com a chave limitada, o login não funciona nas prévias da Vercel nem abrindo pelo IP do computador. Se o app ganhar domínio próprio, adicione o endereço novo aqui antes de trocar. Ao ligar os avisos no celular, marque também **Firebase Installations API** e **FCM Registration API**.
+Com a chave limitada, o login não funciona abrindo pelo IP do computador. Se o app ganhar domínio próprio, adicione o endereço novo aqui antes de trocar. Ao ligar os avisos no celular, marque também **Firebase Installations API** e **FCM Registration API**.
 
 ## Testar sem projeto de verdade (emuladores)
 

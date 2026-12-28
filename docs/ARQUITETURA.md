@@ -3,7 +3,7 @@
 ## Resumo
 
 O Quem Fica é um **PWA estático**: HTML, CSS e JavaScript puros, sem framework e sem etapa de build.
-A Vercel só serve os arquivos da pasta `web/`. Toda a lógica roda no navegador.
+O Firebase Hosting só serve os arquivos da pasta `web/`. Toda a lógica roda no navegador.
 
 O app abre sempre na lista de jogos. A conta é opcional e a tela de entrada só aparece pra quem abre um convite ou pede pra entrar. No primeiro uso o app começa vazio; "Carregar exemplo" (Grupo › Ajustes) usa só nomes inventados.
 
@@ -21,7 +21,7 @@ Celular (Safari / Chrome)
  └─ sw.js                              ← cache dos arquivos
         ▲                         ▲
         │ arquivos estáticos      │ login e dados
- Vercel (CDN)               Firebase (Auth + Firestore)
+ Firebase Hosting (CDN)     Firebase (Auth + Firestore)
 ```
 
 ## Decisões
@@ -33,7 +33,7 @@ Celular (Safari / Chrome)
 | Modo sem conta continua existindo | Quem só quer anotar o próprio jogo não precisa de login. Também é o modo quando o Firebase não está configurado. |
 | Firebase (Auth + Firestore) | Login com Google pronto, banco com tempo real e cache offline no próprio SDK, regras de acesso no servidor e plano grátis folgado. Carregado como módulo ES do CDN do Google: continua sem build. Escolhido no lugar do Supabase porque o modo offline e o login no iPhone saem prontos. |
 | Backup em arquivo JSON | Única forma de levar os dados pra outro celular enquanto não há servidor. Também protege contra o Safari limpar o armazenamento. |
-| Vercel | Deploy automático pelo GitHub, HTTPS e CDN de graça, prévia por pull request. Como o app é estático, trocar de hospedagem (Netlify, Cloudflare Pages, GitHub Pages) é só apontar pra pasta `web/`. |
+| Firebase Hosting | Mesmo lugar do login e do banco, HTTPS e CDN de graça. Publica por comando. A Vercel ficou só com o desvio do endereço antigo (`desvio/`). Como o app é estático, trocar de hospedagem (Netlify, Cloudflare Pages, GitHub Pages) é só apontar pra pasta `web/`. |
 | Capacitor/Android removido | O PWA instalado cobre o Android. O wrapper nativo está no histórico do git (commit `b0564c3`) se um dia precisar ir pra loja. |
 
 ## Arquivos de `web/`
@@ -148,7 +148,7 @@ então nunca fala com o Firebase de verdade. Sobe sozinho o `node tests/servidor
 
 - Primeira vez: `npm install` e `npx playwright install chromium`.
 - Rodar: `npm test`. Um teste só: `npx playwright test -g "placar"`.
-- Os testes rodam com os cabeçalhos do `vercel.json`. Endereço externo novo (script, chamada, imagem) precisa entrar na `Content-Security-Policy` de lá, senão o navegador bloqueia. As páginas `/__/` (login do Google) ficam fora dela de propósito.
+- Os testes rodam com os cabeçalhos do `firebase.json`. Endereço externo novo (script, chamada, imagem) precisa entrar na `Content-Security-Policy` de lá, senão o navegador bloqueia. As páginas `/__/` (login do Google) ficam fora dela de propósito.
 - Regras do Firestore: `npm run test:regras` (precisa de Java 25).
 - No GitHub, os dois rodam sozinhos em cada pull request e em cada push na `main` (`.github/workflows/testes.yml`). Falhou uma tela? As imagens ficam no artefato `telas-que-falharam`.
 - Cobre: agenda (criar, presença, cancelar/desfazer, excluir), chamada, quem está no jogo, sorteio (aleatório, fixos, ímpar,
@@ -162,6 +162,6 @@ então nunca fala com o Firebase de verdade. Sobe sozinho o `node tests/servidor
 ## Testar à mão
 
 - Local: `python -m http.server 5173 --directory web`, navegador em tamanho de celular (390×844).
-- Offline e instalação só funcionam em HTTPS: use o link de prévia da Vercel.
+- Offline e instalação só funcionam em HTTPS: use o endereço publicado.
 - Antes de lançar, abra num iPhone de verdade: Safari normal e app instalado.
 - Modo grupo sem projeto de verdade: emuladores do Firebase e `?emu` no endereço. Passo a passo em [FIREBASE.md](FIREBASE.md).
