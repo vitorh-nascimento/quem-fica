@@ -447,6 +447,28 @@ test('membro marcando o placar: faz a melhor de 3 sem gravar campo de organizado
   expect(mudou).toEqual([]);
 });
 
+test('fim da partida aberto e outro celular muda os times: confere de novo; se já encerraram, não salva outra vez', async ({ page }) => {
+  const core = { ...DADOS, players: [1, 2, 3, 4, 5].map(i => jog(i, 'J' + i)), nid: 6, sp: 'volei', per: 1, rule: 'fila', max: 0, m: 1, eid: 1, tgt: { volei: 1 }, by2: { volei: false }, live: 'emeu', present: [1, 2, 3, 4], A: [1], B: [2], Q: [3, 4], st: { a: 0, b: 0 }, clk: { left: 0, run: false, at: 0 } };
+  await abre(page, false, core, `C.group.marcador='u-eu';window.ENVIOS=[];C.push=S=>ENVIOS.push(JSON.parse(JSON.stringify(S)));`);
+  const chega = x => page.evaluate(x => { Object.assign(QF_CLOUD.core, x); dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'data' } })); }, x);
+  const ponto = async () => { await page.locator('[data-act="add:a:1"]').click(); await sheet(page).locator('[data-act^="who:"]').first().click(); };
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await page.locator('.steps [data-act="step:placar"]').click();
+  await ponto();
+  await chega({ present: [1, 2, 4], Q: [4] }); // o 3 parou, pelo celular de quem organiza
+  await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
+  await expect(sheet(page)).toContainText('Os times mudaram em outro celular');
+  await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
+  const s = await page.evaluate(() => ENVIOS.at(-1));
+  expect([s.A, s.B, s.Q, s.h.length, s.h[0].sa]).toEqual([[1], [4], [2], 1, 1]);
+  await ponto();
+  await chega({ m: 9 });
+  const n = await page.evaluate(() => ENVIOS.length);
+  await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
+  await expect(page.locator('#view .note').first()).toContainText('já foi encerrada em outro celular');
+  expect(await page.evaluate(() => ENVIOS.length)).toBe(n);
+});
+
 test('sair do grupo: deixa também de ser organizador no banco', async ({ page }) => {
   const g = { nome: 'Vôlei', dono: 'u-org', admins: ['u-org', 'u-eu'], membros: ['u-org', 'u-eu'], perfis: { 'u-org': { nome: 'Org' }, 'u-eu': { nome: 'Bia' } }, convite: 'x', dados: DADOS };
   await abreNuvem(page, '/', { 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' } }, 'grupos/g1': g }, { uid: 'u-eu', displayName: 'Bia', email: '' });
@@ -465,7 +487,7 @@ const SDK = {
   firestore: `const { BANCO } = window, G = window.GRAVOU = [], foto = p => ({ id: p.split('/').pop(), exists: () => p in BANCO, data: () => BANCO[p], metadata: {} });
     const caminho = (b, ...s) => [...(typeof b === 'string' ? [b] : []), ...s].join('/'), grava = tipo => async (p, d) => { G.push([tipo, p, d]); };
     export const initializeFirestore = () => ({}), persistentLocalCache = () => 0, persistentMultipleTabManager = () => 0, doc = caminho, collection = caminho,
-      getDoc = async p => foto(p), setDoc = grava('set'), updateDoc = grava('update'), deleteDoc = grava('delete'), runTransaction = async () => {},
+      getDoc = async p => foto(p), getDocFromServer = getDoc, setDoc = grava('set'), updateDoc = grava('update'), deleteDoc = grava('delete'), runTransaction = async () => {},
       arrayUnion = x => x, arrayRemove = x => x, deleteField = () => null,
       onSnapshot = (p, f) => { setTimeout(() => f(p in BANCO ? foto(p) : { forEach() {} })); return () => {}; },
       writeBatch = () => { const l = []; return { set: (p, d) => l.push(['set', p, d]), update: (p, d) => l.push(['update', p, d]), delete: p => l.push(['delete', p]), commit: async () => { G.push(['lote', l]); } }; };`,

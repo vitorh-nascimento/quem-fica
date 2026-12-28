@@ -547,7 +547,7 @@ let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let S,pending=null,grpSeg='pessoas',grpSp='volei';
 
-function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],fora:[],md:{},pairs:[],mix:false,house:{},live:null,step:'presenca',tab:'agenda',toast:'',nid:1,eid:1,dia:today()});return s}
+function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],fora:[],saiu:{d:'',m:{}},md:{},pairs:[],mix:false,house:{},live:null,step:'presenca',tab:'agenda',toast:'',nid:1,eid:1,dia:today()});return s}
 /* exemplo inventado, só pra quem tocar em "Carregar exemplo"; o primeiro uso começa vazio */
 function exemplo(){
   const s=emptyState();delete s.pres;
@@ -840,13 +840,22 @@ function nomesRitmo(ids,atual){
 }
 
 let plan=null;
+const quadra=()=>JSON.stringify([S.A,S.B,S.Q]);
+/* com o fim da partida aberto, outro celular pode ter encerrado a partida ou mudado os times: o plano antigo não vale mais */
+function planoVale(){
+  if(plan.m!==S.m){plan=null;closeSheet();S.toast='Essa partida já foi encerrada em outro celular.';render();return false}
+  if(plan.base===quadra())return true;
+  const{w,sa,sb,u,rodizio,saem}=plan;
+  plan=Object.assign(makePlan(w,saem.filter(x=>S.present.includes(x))),{sa,sb,u,rodizio});openFinish(plan);
+  sheet.querySelector('h3').insertAdjacentHTML('afterend','<p role="status"><b>Os times mudaram em outro celular. Confira de novo.</b></p>');return false;
+}
 /* saem: quem para de jogar depois desta partida. A partida é salva com eles; a próxima já é montada sem eles.
    A ordem da fila e a conta de descanso dos outros não mudam. */
 function makePlan(w,saem=[]){
   const fica=x=>!saem.includes(x),l=w==='a'?'b':'a',N=S.per,T={a:S.A.filter(fica),b:S.B.filter(fica)},st={...S.st};st[w]++;st[l]=0;
   let wait=S.Q.filter(fica);const losers=T[l],winners=T[w],vaga=(w==='a'?S.A:S.B).length-winners.length;
   const pick=n=>{const got=S.rule==='sorteio'?porDescanso(wait,true).slice(0,n):wait.slice(0,n);wait=wait.filter(x=>!got.includes(x));return got};
-  const p={w,l,saem,sa:sc('a'),sb:sc('b'),streak:st[w],both:false,out:[],inn:[],back:[],sub:[]};
+  const p={w,l,saem,m:S.m,base:quadra(),sa:sc('a'),sb:sc('b'),streak:st[w],both:false,out:[],inn:[],back:[],sub:[]};
   if(!wait.length){ // ninguém esperando: não há rodízio
     Object.assign(p,{noq:true,A:T.a,B:T.b,Q:[],st,msg:`${SIDE[w]} venceu. Mesmos times na próxima.`});
   }else if(S.max>0&&st[w]>=S.max){
@@ -872,7 +881,11 @@ function makePlan(w,saem=[]){
   return p;
 }
 /* tira do jogo de hoje quem parou. Não é falta: a confirmação continua. */
-function paraHoje(ids){S.present=S.present.filter(x=>!ids.includes(x));S.fora=[...S.fora.filter(x=>!ids.includes(x)),...ids]}
+function paraHoje(ids){
+  if(S.saiu.d!==today())S.saiu={d:today(),m:{}};
+  ids.forEach(id=>S.saiu.m[id]=S.m);
+  S.present=S.present.filter(x=>!ids.includes(x));S.fora=[...S.fora.filter(x=>!ids.includes(x)),...ids];
+}
 /* para no meio da partida: a vaga em quadra é de quem entraria pela regra (1º da fila ou sorteio). Devolve [quem saiu, quem entrou] */
 function sai(ids){
   const trocas=[];S.Q=S.Q.filter(x=>!ids.includes(x));
@@ -894,10 +907,10 @@ function saiEntre(ids){
 /* melhor de 3: um time precisa vencer 2 jogos. Liga em Regras, por esporte */
 const md3=()=>S.md[S.sp]===3;
 /* jogos ganhos por estes mesmos times, em seguida, hoje. Sai do histórico: quem marca o placar sem organizar não grava campo novo.
-   Quem parou de jogar no meio não quebra a contagem. Na melhor de 3, recomeça quando alguém chega a 2. */
+   Quem parou de jogar no meio não quebra a contagem, nem se voltar depois: S.saiu guarda em que partida cada um parou. Na melhor de 3, recomeça quando alguém chega a 2. */
 function serie(){
-  const seq=[],igual=(era,t)=>era.some(x=>t.includes(x))&&era.every(x=>t.includes(x)||S.fora.includes(x));
-  for(const h of S.h){if(h.d!==today()||h.sp!==S.sp||h.u==='set'||(h.jg||null)!==(S.live||null)||!igual(h.a,S.A)||!igual(h.b,S.B))break;seq.unshift(h)}
+  const seq=[],parou=S.saiu.d===today()?S.saiu.m:{},igual=(era,t,m)=>era.some(x=>t.includes(x))&&era.every(x=>t.includes(x)||m<=parou[x]);
+  for(const h of S.h){if(h.d!==today()||h.sp!==S.sp||h.u==='set'||(h.jg||null)!==(S.live||null)||!igual(h.a,S.A,h.m)||!igual(h.b,S.B,h.m))break;seq.unshift(h)}
   let r={a:0,b:0};seq.forEach(h=>{if(md3()&&Math.max(r.a,r.b)>1)r={a:0,b:0};r[h.w]++});
   return md3()&&Math.max(r.a,r.b)>1?{a:0,b:0}:r;
 }
@@ -1734,6 +1747,7 @@ document.addEventListener('click',ev=>{
   const N=S.per;
   if(ready()&&SCORE.includes(a)&&!canScore()){S.toast=QF().group.marcador?'Outra pessoa está marcando o placar. Toque em “Eu marco” pra assumir.':'Toque em “Eu marco o placar” pra marcar.';closeSheet();render();return}
   if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback step grpseg grpsp close toast sf stat evinv evcopy rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom meu pfsp lado som delacc delauth'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
+  if(plan&&(['finok','finmix','finso','finde','finrod','sairvolta'].includes(a)||a==='sairok'&&noFim&&plan.m!==S.m)&&!planoVale())return;
   switch(a){
     case'signin':QF().signIn();return;
     case'signout':QF().signOut();return;
@@ -1794,7 +1808,10 @@ document.addEventListener('click',ev=>{
       applyPlan(plan);plan=null;if(mix){save();render();openDrawn('mix');gesto('sorteio',S.A.length+S.B.length);return}}break;
     case'remix':[S.A,S.B]=mixTeams([...S.A,...S.B],S.A);save();render();openDrawn('mix');gesto('sorteio',S.A.length+S.B.length);return;
     case'finso':closeSheet();if(plan){const ids=plan.saem;saveMatch(plan);plan=null;S.st={a:0,b:0};newMatch();S.toast='Partida salva.'+(saiEntre(ids)||' Os times continuam como estão.')}break;
-    case'finde':closeSheet();if(plan){const ids=plan.saem;saveMatch(plan);plan=null;newMatch();gesto('nova');S.toast='Partida salva, placar zerado.'+(saiEntre(ids)||' Os times são os mesmos.')}break;
+    case'finde':closeSheet();if(plan){const ids=plan.saem,{w,l}=plan;
+      // no meio da melhor de 3 a sequência espera o confronto acabar; fora dela, cada partida conta
+      if(!(md3()&&plan.u!=='set'&&serieCom(w)[w]<2)){S.st[w]++;S.st[l]=0}
+      saveMatch(plan);plan=null;newMatch();gesto('nova');S.toast='Partida salva, placar zerado.'+(saiEntre(ids)||' Os times são os mesmos.')}break;
     case'finrod':if(plan){plan.rodizio=true;openFinish(plan)}return;
     case'zplacar':openConfirm('Zerar o placar?','Volta pra 0 × 0 com os mesmos times. Esta partida não é salva. Os pontos já anotados de cada pessoa continuam nas estatísticas. Pra guardar o resultado, use Terminar partida.','zplacarok','Zerar placar');return;
     case'zplacarok':closeSheet();newMatch();gesto('nova');S.toast='Placar zerado. Os times são os mesmos.';break;
@@ -2001,6 +2018,9 @@ function limpa(){
   const c=S.clk||{},st=S.st||{};
   S.m=num(S.m);S.st={a:num(st.a),b:num(st.b)};S.clk={left:num(c.left),run:!!c.run,at:num(c.at)};
   ['A','B','Q','fora'].forEach(k=>S[k]=ids(S[k]));if(!S.md||typeof S.md!=='object')S.md={};
+  if(!S.saiu||!S.saiu.m||typeof S.saiu.m!=='object')S.saiu={d:'',m:{}};
+  // versão antiga do app não conhece esta lista: não limpa quando vira o dia nem quando a pessoa volta
+  S.fora=S.saiu.d===today()?S.fora.filter(id=>!(S.present||[]).includes(id)):[];
   (S.h||[]).forEach(h=>{h.a=ids(h.a);h.b=ids(h.b);['m','sa','sb'].forEach(k=>{if(k in h)h[k]=num(h[k])});if('t' in h)h.t=hora(h.t)});
   (S.ev||[]).forEach(e=>{e.v=num(e.v);if(e.side!=='a'&&e.side!=='b')e.side=null;if(!Number.isInteger(e.pid))e.pid=null;e.t=hora(e.t)});
   S.evs.forEach(e=>{e.id=String(e.id).replace(/[^\w-]/g,'');['vagas','min'].forEach(k=>e[k]=num(e[k]));['t','f'].forEach(k=>e[k]=hora(e[k])||'00:00')});

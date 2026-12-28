@@ -203,7 +203,7 @@ test('guia de uso: abre por Ajustes e volta pro app', async ({ page }) => {
 });
 
 test('no dia seguinte, quem parou volta a contar, e a melhor de 3 continua ligada', async ({ page }) => {
-  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5], fora: [6], md: { volei: 3 } });
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5], fora: [6], saiu: { d: '2026-12-10', m: { 6: 1 } }, md: { volei: 3 } });
   expect((await state(page)).fora).toEqual([6]);
   await page.clock.setFixedTime(new Date('2026-12-17T10:00:00'));
   await page.reload();
@@ -216,4 +216,37 @@ test('no dia seguinte, quem parou volta a contar, e a melhor de 3 continua ligad
   await expect(page.getByRole('button', { name: 'Marcar presente: Felipe' })).toBeVisible();
   const s = await state(page);
   expect([s.fora, s.present, s.md]).toEqual([[], [], { volei: 3 }]);
+});
+
+test('melhor de 3: quem parou e voltou pra fila não apaga a contagem', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6], md: { volei: 3 } });
+  await vence(page, 'a');
+  await act(page, 'sair:fim').click();
+  await marcaSaida(page, 4);
+  await act(page, 'finde').click();
+  await act(page, 'step:chamada').click();
+  await page.getByRole('button', { name: 'Diego voltou a jogar' }).click();
+  await act(page, 'step:placar').click();
+  const s = await state(page);
+  expect([s.fora, s.Q]).toEqual([[], [6, 4]]);
+  await expect(page.locator('.serie')).toContainText('Laranja 1 × 0 Azul');
+});
+
+test('repetir os times: a sequência é de quem venceu a última', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6], max: 2, st: { a: 1, b: 0 } });
+  await vence(page, 'b');
+  await act(page, 'finde').click();
+  expect((await state(page)).st).toEqual({ a: 0, b: 1 });
+  await vence(page, 'a');
+  await expect(sheet(page)).not.toContainText('os dois times saem');
+});
+
+test('versão antiga do app deixou a lista de quem parou suja: ontem não conta, e quem está presente não parou', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5], fora: [6], saiu: { d: '2026-12-09', m: { 6: 1 } } });
+  await act(page, 'step:chamada').click();
+  await expect(page.getByText('Pararam por hoje')).toHaveCount(0);
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6], fora: [6, 7], saiu: { d: '2026-12-10', m: { 6: 1, 7: 1 } } });
+  await act(page, 'step:chamada').click();
+  await expect(page.getByRole('button', { name: 'Gabi voltou a jogar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Felipe voltou a jogar' })).toHaveCount(0);
 });

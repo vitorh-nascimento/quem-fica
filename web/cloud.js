@@ -34,7 +34,7 @@ async function boot() {
     localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }),
   });
   if (EMU) { A.connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true }); F.connectFirestoreEmulator(db, location.hostname, 8080); }
-  const { doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, deleteField, writeBatch, runTransaction } = F;
+  const { doc, collection, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, deleteField, writeBatch, runTransaction } = F;
 
   const params = new URLSearchParams(location.search);
   const token = params.get('c');
@@ -340,7 +340,7 @@ async function boot() {
     setStatus('loading');
     setDoc(doc(db, 'usuarios', C.user.uid), { atual: gid }, { merge: true }).catch(() => {});
     const gref = doc(db, 'grupos', gid);
-    let got = { g: false, d: false, p: false }, dias = {}, pres = {};
+    let limpou = false, got = { g: false, d: false, p: false }, dias = {}, pres = {};
     const ready = () => got.g && got.d && got.p;
     const fire = what => { if (ready()) { if (C.status !== 'ready') setStatus('ready'); emit('data', { what }); } };
 
@@ -350,8 +350,11 @@ async function boot() {
       C.group = { nome: g.nome, dono: g.dono, admins: g.admins || [], membros: g.membros || [], perfis: g.perfis || {}, convite: g.convite, marcador: g.marcador || null };
       C.core = g.dados || {};
       // versões antigas deixavam em admins quem saiu do grupo: com o convite, a pessoa voltaria como organizadora
-      const sobra = C.group.admins.filter(a => !C.group.membros.includes(a));
-      if (sobra.length && C.isAdmin() && !s.metadata.fromCache && !s.metadata.hasPendingWrites) updateDoc(gref, { admins: arrayRemove(...sobra) }).catch(e => console.error(e));
+      const sobra = d => (d.admins || []).filter(a => !(d.membros || []).includes(a));
+      if (sobra(g).length && C.isAdmin() && !limpou) {
+        limpou = true; // confere no servidor: o que veio agora pode ser a cópia guardada no aparelho
+        getDocFromServer(gref).then(r => { const x = sobra(r.data()); if (x.length) return updateDoc(gref, { admins: arrayRemove(...x) }); }).catch(e => { limpou = false; console.error(e); });
+      }
       if ((C.nomes = C.nomes || {})[gid] !== g.nome) { C.nomes[gid] = g.nome; setDoc(doc(db, 'usuarios', C.user.uid), { nomes: { [gid]: g.nome } }, { merge: true }).catch(() => {}); }
       got.g = true; fire('core');
     }, err => {
