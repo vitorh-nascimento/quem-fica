@@ -383,7 +383,18 @@ function marcaSaida(ids){
 /* tira do jogo de hoje quem parou. Não é falta: a confirmação continua. */
 function paraHoje(ids){S.present=S.present.filter(x=>!ids.includes(x));S.fora=[...S.fora.filter(x=>!ids.includes(x)),...ids]}
 /* quem já estava esperando e pediu pra descansar: não entra na próxima, que é montada quando esta partida acabar */
-const descansam=()=>{const p=S.saiu.p;return S.saiu.d===today()&&p&&p.m===S.m&&Array.isArray(p.ids)?p.ids.filter(x=>S.present.includes(x)):[]};
+const pediu=(p,m)=>S.saiu.d===today()&&p&&p.m===m&&Array.isArray(p.ids)?p.ids.filter(x=>S.present.includes(x)):[];
+const descansam=()=>pediu(S.saiu.p,S.m);
+/* quem o sorteio e o Completar não chamam agora: quem descansa nesta partida (S.saiu.r, ou quem pediu na anterior) e quem pediu pra pular a próxima */
+const pausa=()=>[...new Set([...pediu(S.saiu.r,S.m),...pediu(S.saiu.p,S.m-1),...descansam()])].filter(x=>!sideOf(x));
+function pausar(ids){if(ids.length&&!member())S.saiu.r={m:S.m,ids:[...new Set([...pediu(S.saiu.r,S.m),...ids])]}}
+/* a partida recomeça sem ter sido jogada: o descanso continua valendo. ja: os times mudaram, então a próxima é esta */
+function recomeca(ja){
+  const p=ja?[]:descansam(),r=pausa().filter(x=>!p.includes(x));newMatch();
+  if(member())return;
+  S.saiu.p=p.length?{m:S.m,ids:p}:null;pausar(r);
+}
+const estaDesc=ids=>`${ids.map(nm).join(', ')} ${ids.length>1?'estão':'está'} descansando`;
 /* sai no meio da partida: a vaga em quadra é de quem entraria pela regra (1º da fila ou sorteio). Quem só descansa vai pro fim da fila.
    Devolve [quem saiu, quem entrou] */
 function sai(ids,hoje){
@@ -393,7 +404,7 @@ function sai(ids,hoje){
     const x=S.rule==='sorteio'?porDescanso(S.Q,true)[0]:S.Q[0];trocas.push([id,x,k]);
     if(!x)return[];
     S.Q=S.Q.filter(q=>q!==x);return[x]})});
-  marcaSaida(ids);paraHoje(hoje);S.Q.push(...ids.filter(x=>!hoje.includes(x)));return trocas;
+  const um=ids.filter(x=>!hoje.includes(x));marcaSaida(ids);paraHoje(hoje);S.Q.push(...um);pausar(um);return trocas;
 }
 function saiuTxt(ids,hoje){
   const um=ids.filter(x=>!hoje.includes(x)),l=[];
@@ -426,7 +437,7 @@ const mesma=(x,y)=>x.d===y.d&&x.m===y.m&&x.sp===y.sp&&x.w===y.w&&(x.sa||0)===(y.
 const saveMatch=p=>{const h={m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,q:[...S.Q],d:today(),t:hm(),...(p.u?{u:p.u}:{}),...doJogo()};if(!S.h.some(x=>mesma(x,h)))S.h.unshift(h)};
 function applyPlan(p){
   saveMatch(p);
-  S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;if(p.saem.length){marcaSaida(p.saem);paraHoje(p.hoje);S.toast+=' '+saiuTxt(p.saem,p.hoje)}newMatch();gesto('nova');
+  S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;if(p.saem.length){marcaSaida(p.saem);paraHoje(p.hoje);S.toast+=' '+saiuTxt(p.saem,p.hoje)}newMatch();pausar(p.saem.filter(x=>!p.hoje.includes(x)));gesto('nova');
 }
 function finish(w){plan=makePlan(w,descansam());openFinish(plan);gesto('fim')}
 /* fechou o "Quem fez?": se esse ponto decidiu a partida, já mostra o fim. Nada é salvo antes do toque */
@@ -474,7 +485,7 @@ function usarMao(){
   const fora=S.present.filter(id=>!mao[id]);
   S.Q=[...S.Q.filter(id=>fora.includes(id)),...fora.filter(id=>!S.Q.includes(id))];
   S.per=Math.max(S.A.length,S.B.length);
-  if(!mesmo(antes[0],S.A)||!mesmo(antes[1],S.B)){S.st={a:0,b:0};newMatch()} // times novos, placar do zero
+  if(!mesmo(antes[0],S.A)||!mesmo(antes[1],S.B)){S.st={a:0,b:0};recomeca(true)} // times novos, placar do zero
 }
 
 /* muda o tamanho dos times e redistribui quem está presente */
@@ -517,7 +528,7 @@ function vJogo(){
   <ul class="list feed">${cur.slice(-4).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${esc(statN(e.k))}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${esc(e.t)}</span></li>`).join('')}</ul>`:''}`;
 }
 function vTimes(){
-  const N=S.per,today_=S.h.filter(h=>h.d===today()&&h.sp===S.sp),n=S.present.length,cabe=Math.floor(n/2),sizes=[...new Set([2,3,4,5,6,N])].sort((a,b)=>a-b);
+  const N=S.per,today_=S.h.filter(h=>h.d===today()&&h.sp===S.sp),n=S.present.length,cabe=Math.floor(n/2),desc=pausa(),sizes=[...new Set([2,3,4,5,6,N])].sort((a,b)=>a-b);
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   <h2 class="adm" style="margin-top:0">Times</h2>
   <div class="adm thead"><label for="tsize">Times de</label><select id="tsize">${sizes.map(v=>`<option value="${v}" ${v===N?'selected':''}>${v}x${v}</option>`).join('')}</select></div>
@@ -526,7 +537,7 @@ function vTimes(){
   <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button><button class="btn" data-act="mao">Montar na mão</button>${S.Q.length?'<button class="btn" data-act="fill">Completar com a fila</button>':''}</div>
   ${n?'<button class="btn adm" style="width:100%;margin-top:8px" data-act="sair">Alguém vai descansar?</button>':''}
   ${foraBlock()}
-  ${S.Q.length?`<h2>Fila <small>${S.Q.length} esperando</small></h2><ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}</span></li>`).join('')}</ul>`:''}
+  ${S.Q.length?`<h2>Fila <small>${S.Q.length} esperando</small></h2><ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N&&!desc.includes(id)?'next':''}"><b>${i+1}</b><span>${nm(id)}</span>${desc.includes(id)?'<small class="pos">descansando</small>':''}</li>`).join('')}</ul>`:''}
   ${today_.length?`<h2>Partidas de hoje <small>${today_.length}</small></h2>
   <p class="explain">Errou o resultado? Toque na partida pra corrigir.</p>
   <ul class="list feed hist">${today_.map((h,i)=>`<li><button data-act="hed:${S.h.indexOf(h)}"><span>${today_.length-i}. ${h.t?`<small class="hora">${esc(h.t)}</small> `:''}<span class="tag a">${SIDE.a}</span> ${placar(h.sa,h.sb,h.u)||'×'} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]} <em aria-hidden="true">✎</em></span></button></li>`).join('')}</ul>`:''}`;
@@ -937,12 +948,20 @@ function openPlayer(id,here){
 }
 function teamCard(s){const t=s==='a'?S.A:S.B,N=S.per;return`<div class="card ${s}"><h3>${SIDE[s]}</h3><p>${S.st[s]?S.st[s]+(S.st[s]>1?' seguidas':' seguida'):'sem vitória ainda'}${t.length<N&&S.Q.length?` · ${N-t.length>1?'faltam':'falta'} ${N-t.length}`:''}</p><ul class="list">${t.map(id=>`<li><span>${nm(id)}</span>${ft(id).p?`<small class="pos">${esc(ft(id).p)}</small>`:''}</li>`).join('')||'<li class="empty">vazio</li>'}</ul></div>`}
 function openDrawChoice(){
-  const n=S.present.length,vagas=2*S.per;
+  const desc=pausa(),n=S.present.length-desc.length,vagas=2*S.per;
   const impar=n===vagas+1;
-  openSheet('Quem entra no sorteio',`<h3>Quem entra no sorteio?</h3><p>São ${n} presentes pra ${vagas} vagas.${impar?` Dá pra todo mundo jogar, com um time de ${S.per+1} e outro de ${S.per}, ou 1 fica esperando.`:` ${n-vagas} ficam esperando.`}</p>
+  openSheet('Quem entra no sorteio',`<h3>Quem entra no sorteio?</h3><p>${desc.length?`<b>${estaDesc(desc)}.</b> `:''}São ${n} ${desc.length?'pra sortear em':'presentes pra'} ${vagas} vagas.${impar?` Dá pra todo mundo jogar, com um time de ${S.per+1} e outro de ${S.per}, ou 1 fica esperando.`:` ${n-vagas} ficam esperando.`}</p>
   ${impar?`<button class="btn dark" style="width:100%;margin-bottom:8px" data-act="draw:all">Todo mundo joga: ${S.per+1} contra ${S.per}</button>`:''}
-  <button class="btn ${impar?'':'dark'}" style="width:100%" data-act="draw:todos">${impar?`Sortear quem fica de fora`:`Todos os ${n} presentes`}</button>
+  <button class="btn ${impar?'':'dark'}" style="width:100%" data-act="draw:todos">${impar?`Sortear quem fica de fora`:desc.length?`Todos os ${n}`:`Todos os ${n} presentes`}</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="draw:primeiros">Só os ${vagas} que chegaram primeiro</button>
+  <button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancelar</button>`);
+}
+/* sem quem descansa, falta gente pros dois times: quem organiza escolhe */
+function openFaltaGente(){
+  const desc=pausa(),n=S.present.length-desc.length,chama=desc.slice(0,2*S.per-n);
+  openSheet('Falta gente',`<h3>Falta gente pra completar</h3><p>${estaDesc(desc)}.</p>
+  ${n>1?`<button class="btn dark" style="width:100%" data-act="draw:sem">Deixar descansar: ${Math.ceil(n/2)} contra ${Math.floor(n/2)}</button>`:''}
+  <button class="btn ${n>1?'':'dark'}" style="width:100%;margin-top:8px" data-act="draw:chama">Chamar ${chama.map(nm).join(', ')} pra jogar</button>
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancelar</button>`);
 }
 /* cara ou coroa: quem ganha escolhe começar com a bola ou o lado */
@@ -952,8 +971,8 @@ function openMoeda(w){
   <div class="grid2"><button class="btn ${w?'':'dark'}" data-act="moeda:joga">${w?'Jogar de novo':'Jogar a moeda'}</button><button class="btn ${w?'dark':''}" data-act="close">Pronto</button></div>`);
 }
 function openDrawn(modo){
-  const fica=`${S.Q.length} ${S.Q.length===1?'fica':'ficam'} na fila`;
-  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${modo==='mix'?`De fora agora: ${nomesRitmo(S.Q)}.`:S.Q.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(S.Q)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`Todo mundo joga: ${S.A.length} contra ${S.B.length}.`}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
+  const desc=pausa(),fila=S.Q.filter(x=>!desc.includes(x)),fica=`${fila.length} ${fila.length===1?'fica':'ficam'} na fila`;
+  openSheet('Times sorteados',`<h3>Times sorteados</h3><p>${modo==='mix'?`De fora agora: ${nomesRitmo(S.Q)}.`:fila.length?(modo==='todos'?`Sorteio entre todos. ${fica}: ${names(fila)}.`:`Entre os ${S.A.length+S.B.length} primeiros da lista. ${fica}.`):`${desc.length?'Times':'Todo mundo joga'}: ${S.A.length} contra ${S.B.length}.`}${desc.length&&modo!=='mix'?` <b>${estaDesc(desc)}.</b>`:''}</p><ul class="notes">${drawNotes().map(t=>`<li>${t}</li>`).join('')}</ul>
   <div class="teams" style="margin-bottom:12px">${teamCard('a')}${teamCard('b')}</div>
   <button class="btn" style="width:100%;margin-bottom:8px" data-act="moeda">Cara ou coroa: quem escolhe a bola</button>
   <div class="grid2"><button class="btn" data-act="${modo==='mix'?'remix':'draw'+(modo?':'+modo:'')}">${modo==='mix'?'Misturar de novo':'Sortear de novo'}</button><button class="btn dark" data-act="step:placar">Bora jogar</button></div>`);
@@ -1323,7 +1342,7 @@ document.addEventListener('click',ev=>{
       saveMatch(plan);plan=null;newMatch();gesto('nova');S.toast='Partida salva, placar zerado.'+(saiEntre(ids,hoje)||' Os times são os mesmos.')}break;
     case'finrod':if(plan){plan.rodizio=true;openFinish(plan)}return;
     case'zplacar':openConfirm('Zerar o placar?','Volta pra 0 × 0 com os mesmos times. Esta partida não é salva. Os pontos já anotados de cada pessoa continuam nas estatísticas. Pra guardar o resultado, use Terminar partida.','zplacarok','Zerar placar');return;
-    case'zplacarok':closeSheet();newMatch();gesto('nova');S.toast='Placar zerado. Os times são os mesmos.';break;
+    case'zplacarok':closeSheet();recomeca();gesto('nova');S.toast='Placar zerado. Os times são os mesmos.';break;
     case'sair':noFim=x==='fim'&&!!plan;saem={};(noFim?plan.saem:descansam()).forEach(id=>saem[id]=noFim&&plan.hoje.includes(id));openSair();return;
     case'saix':if(x in saem)delete saem[x];else saem[x]=false;openSair();return;
     case'said':saem[x]=y==='1';openSair();return;
@@ -1411,10 +1430,14 @@ document.addEventListener('click',ev=>{
     case'clk':{const c=S.clk;if(c.run){c.left=clockLeft();c.run=false}else{c.at=Date.now();c.run=true;if(window.QF_SOM)QF_SOM.prepara()}break}
     case'clkr':S.clk={left:durS(),run:false,at:0};break;
     case'pres':togglePres(+x);return;
-    case'draw':{if(S.present.length<2){closeSheet();S.toast='Marque quem está no jogo antes de sortear.';break}if(!x&&S.present.length>2*N){openDrawChoice();return}
-      const todos=x==='todos',all=x==='all',ids=all?[...S.present]:(todos?porDescanso(S.present):S.present).slice(0,2*N),[p,q]=balance(ids,all?Math.ceil(ids.length/2):N,S.A);
-      S.A=p;S.B=q;S.Q=S.present.filter(v=>!ids.includes(v));S.st={a:0,b:0};newMatch();S.toast='';closeSheet();save();render();openDrawn(x);gesto('sorteio',S.A.length+S.B.length);return}
-    case'fill':['A','B'].forEach(k=>{while(S[k].length<N&&S.Q.length)S[k].push(S.Q.shift())});break;
+    case'draw':{if(S.present.length<2){closeSheet();S.toast='Marque quem está no jogo antes de sortear.';break}
+      const desc=pausa(),livres=S.present.filter(v=>!desc.includes(v));
+      if(desc.length&&livres.length<2*N&&!['sem','chama'].includes(x)){openFaltaGente();return}
+      if(!x&&livres.length>2*N){openDrawChoice();return}
+      const todos=x==='todos',all=x==='all'||x==='sem',ids=all?livres:[...(todos?porDescanso(livres):livres),...(x==='chama'?desc:[])].slice(0,2*N),[p,q]=balance(ids,all?Math.ceil(ids.length/2):N,S.A);
+      S.A=p;S.B=q;S.Q=[...livres,...desc].filter(v=>!ids.includes(v));S.st={a:0,b:0};recomeca(true);S.toast='';closeSheet();save();render();openDrawn(x);gesto('sorteio',S.A.length+S.B.length);return}
+    case'fill':{const desc=pausa();S.toast='';
+      ['A','B'].forEach(k=>{while(S[k].length<N){const v=S.Q.find(v=>!desc.includes(v));if(!v){if(desc.length)S.toast=estaDesc(desc)+'. Pra chamar agora, use Montar na mão.';break}S.Q=S.Q.filter(q=>q!==v);S[k].push(v)}});break}
     case'rule':S.rule=x;break;
     case'per':setSize(N+ +x);break;
     case'max':S.max=Math.min(9,Math.max(0,S.max+ +x));break;

@@ -373,3 +373,88 @@ test('placar de vôlei cabe em 320 px sem empurrar o +1', async ({ page }) => {
   });
   expect(bate).toEqual({ numero: false, nome: false, tela: false });
 });
+
+/* ---------- Sortear e Completar respeitam quem descansa ---------- */
+const emQuadra = s => [...s.A, ...s.B].sort();
+async function sorteia(page, modo) { await act(page, 'step:times').click(); await act(page, 'draw').click(); if (modo) await act(page, `draw:${modo}`).click(); }
+
+for (const modo of ['todos', 'primeiros'])
+  test(`Sortear na aba Times deixa quem descansa de fora, até sorteando de novo: ${modo}`, async ({ page }) => {
+    for (let i = 0; i < 4; i++) {
+      await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6] });
+      await vence(page, 'a');
+      await act(page, 'sair:fim').click();
+      await descansa(page, 1);
+      await act(page, 'finok').click();
+      await sorteia(page);
+      await expect(sheet(page)).toContainText('Ana está descansando');
+      await act(page, `draw:${modo}`).click();
+      for (let j = 0; j < 3; j++) {
+        const s = await state(page);
+        expect(emQuadra(s)).not.toContain(1);
+        expect(s.Q.at(-1)).toBe(1);
+        expect([...s.A, ...s.B, ...s.Q].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+        await expect(sheet(page)).toContainText('Ana está descansando');
+        await sheet(page).getByRole('button', { name: 'Sortear de novo' }).click();
+      }
+    }
+  });
+
+test('jogou-se a partida sem ela: no sorteio seguinte quem descansou volta', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6] });
+  await vence(page, 'a');
+  await act(page, 'sair:fim').click();
+  await descansa(page, 1);
+  await act(page, 'finok').click();
+  await vence(page, 'a');
+  await act(page, 'finok').click();
+  await sorteia(page, 'todos');
+  expect(emQuadra(await state(page))).toContain(1); // é quem está há mais tempo sem jogar
+  await expect(sheet(page)).not.toContainText('descansando');
+});
+
+test('Sortear com gente a menos pergunta antes de chamar quem descansa', async ({ page }) => {
+  const prepara = async () => {
+    await jogo(page, { A: [1, 2], B: [3, 4] });
+    await act(page, 'sair').click();
+    await descansa(page, 1);
+    await sorteia(page);
+    await expect(sheet(page)).toContainText('Falta gente pra completar');
+  };
+  await prepara();
+  await act(page, 'draw:sem').click();
+  let s = await state(page);
+  expect([emQuadra(s), s.Q, Math.abs(s.A.length - s.B.length)]).toEqual([[2, 3, 4], [1], 1]);
+  await prepara();
+  await act(page, 'draw:chama').click();
+  s = await state(page);
+  expect([emQuadra(s), s.Q]).toEqual([[1, 2, 3, 4], []]);
+  await expect(sheet(page)).toContainText('Todo mundo joga');
+});
+
+test('quem está na fila e pediu descanso não é sorteado, nem depois de zerar o placar', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6] });
+  await act(page, 'sair').click();
+  await descansa(page, 5);
+  await ponto(page, 'a');
+  await act(page, 'zplacar').click();
+  await act(page, 'zplacarok').click();
+  await vence(page, 'a');
+  await expect(sheet(page)).toContainText('Descansa 1 partida');
+  await act(page, 'finok').click();
+  expect(emQuadra(await state(page))).not.toContain(5);
+  await sorteia(page, 'todos');
+  expect(emQuadra(await state(page))).not.toContain(5);
+});
+
+test('Completar com a fila pula quem descansa e avisa', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [] });
+  await act(page, 'sair').click();
+  await descansa(page, 1);
+  await act(page, 'step:times').click();
+  await expect(page.locator('.list.q')).toContainText('descansando');
+  await act(page, 'fill').click();
+  await expect(page.locator('.note').first()).toContainText('Ana está descansando');
+  expect((await state(page)).Q).toEqual([1]);
+});
+
