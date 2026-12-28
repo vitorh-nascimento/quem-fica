@@ -1,7 +1,9 @@
 // Modo grupo sem Firebase: troca o cloud.js por um QF_CLOUD falso (sem conta real, sem emulador)
 // e confere o que quem só joga vê e o que o app manda gravar.
 const { test, expect } = require('@playwright/test');
+const fs = require('node:fs');
 
+const TERMOS = /QF_TERMOS='([\d-]+)'/.exec(fs.readFileSync('web/app.js', 'utf8'))[1]; // versão atual dos termos
 const QUINTA = new Date('2026-12-10T10:00:00');
 const jog = (id, n) => ({ id, n, l: 3, p: '', g: '', fx: false, mensal: false, mok: true, furos: 0 });
 const jogo = (id, n, dow, by) => ({ id, n, sp: 'volei', rep: true, dow, date: '', t: '19:00', f: '21:00', loc: 'Quadra', addr: '', vagas: 0, pay: 'free', val: 0, mval: 0, prazo: 6, min: 4, paid: {}, ...(by ? { by } : {}) });
@@ -183,6 +185,7 @@ test('convite do jogo: confirma só com o nome, sem conta Google', async ({ page
   expect(await calls(page, 'signInAnon')).toEqual([]);
 
   await page.locator('#an-n').fill('  Zé  ');
+  await page.getByRole('checkbox').check();
   await btn.click();
   expect(await calls(page, 'signInAnon')).toEqual([['signInAnon', { nome: 'Zé', jogo: 'emeu', d: '2026-12-10' }]]);
   await expect(page.getByRole('button', { name: 'Vou', exact: true })).toBeVisible();
@@ -192,6 +195,53 @@ test('convite do jogo: confirma só com o nome, sem conta Google', async ({ page
   await expect(page).toHaveScreenshot('sem-conta-vou.png');
   await page.getByRole('button', { name: 'Vou', exact: true }).click();
   expect((await calls(page, 'pres'))[0].slice(1, 3)).toEqual(['emeu@2026-12-10', 3]);
+});
+
+/* abriu o app sem estar na conta e sem link de convite */
+const FORA = `
+const C = window.QF_CLOUD = { on: true, status: 'signedOut', error: '', calls: [], invite: null, user: null, group: null,
+  isAdmin: () => false, isOwner: () => false, isVisitor: () => false, myGame: () => null, myPid: () => null, signIn() { C.calls.push(['signIn']); } };
+setTimeout(() => window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'status' } })));
+`;
+test('deslogado: o Entrar aparece no cabeçalho, em Jogos e em Grupo', async ({ page }) => {
+  await page.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.QF_FIREBASE={}' }));
+  await page.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: FORA }));
+  await page.clock.setFixedTime(QUINTA);
+  await page.goto('/');
+  const entrar = page.getByRole('button', { name: 'Entrar', exact: true }), google = page.getByRole('button', { name: 'Entrar com Google' });
+  await expect(entrar).toBeVisible();
+  await expect(google).toBeVisible(); // Agenda vazia
+  await page.locator('[data-act="tab:galera"]').click();
+  await entrar.click();
+  await expect(entrar).toBeHidden();
+  await page.getByRole('checkbox').check();
+  await google.click();
+  expect(await calls(page, 'signIn')).toEqual([['signIn']]);
+  await page.getByRole('button', { name: 'Agora não' }).click();
+  await expect(entrar).toBeVisible();
+  // entrou na conta: some
+  await page.evaluate(() => { QF_CLOUD.status = 'loading'; window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'status' } })); });
+  await expect(entrar).toBeHidden();
+});
+
+/* visitante sem nome na lista ainda. auto = acabou de entrar pelo link (o cloud.js deixa autoAdd pronto) */
+for (const livre of [false, true])
+  test(`visitante entra na lista uma vez só, como visitante (${livre ? 'com' : 'sem'} nome livre)`, async ({ page }) => {
+    const dados = { ...DADOS, players: livre ? DADOS.players : [DADOS.players[0]], evs: [DADOS.evs[0]] }, X = { v: true, vev: 'emeu', d: '2026-12-10' };
+    const visita = auto => `C.isVisitor = () => true; C.myGame = () => 'emeu'; C.myPid = () => null; C.group.perfis['u-eu'] = { nome: 'Bia', pid: null, visitante: true, jogo: 'emeu' };${auto ? `C.autoAdd = ${JSON.stringify({ ...X, n: 'Bia' })};` : ''}`;
+    await abre(page, false, dados, visita(true));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'data' } }))); // a nuvem avisa de novo antes de gravar
+    expect(await calls(page, 'addMe')).toEqual([['addMe', { ...X, n: 'Bia' }]]);
+    await expect(sheet(page)).toBeHidden(); // nem pergunta quem é
+    if (livre) return;
+    // a primeira tentativa falhou e a pessoa reabriu o app: entra agora, ainda como visitante
+    await page.unroute('**/cloud.js');
+    await abre(page, false, dados, visita(false));
+    expect(await calls(page, 'addMe')).toEqual([['addMe', X]]);
+  });
+test('membro comum sem nome na lista continua entrando sozinho, sem marca de visitante', async ({ page }) => {
+  await abre(page, false, { ...DADOS, players: [DADOS.players[0]] }, `C.myPid = () => null; C.group.perfis['u-eu'].pid = null;`);
+  expect(await calls(page, 'addMe')).toEqual([['addMe']]);
 });
 
 test('convite do grupo todo (sem jogo) continua só com Google', async ({ page }) => {
@@ -484,7 +534,7 @@ test('quem organiza pôs alguém pra descansar: quem só marca o placar encerra 
 
 test('sair do grupo: deixa também de ser organizador no banco', async ({ page }) => {
   const g = { nome: 'Vôlei', dono: 'u-org', admins: ['u-org', 'u-eu'], membros: ['u-org', 'u-eu'], perfis: { 'u-org': { nome: 'Org' }, 'u-eu': { nome: 'Bia' } }, convite: 'x', dados: DADOS };
-  await abreNuvem(page, '/', { 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' } }, 'grupos/g1': g }, { uid: 'u-eu', displayName: 'Bia', email: '' });
+  await abreNuvem(page, '/', { 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' }, termos: { v: TERMOS } }, 'grupos/g1': g }, { uid: 'u-eu', displayName: 'Bia', email: '' });
   await page.waitForFunction(() => window.QF_CLOUD && QF_CLOUD.status === 'ready');
   await page.evaluate(() => QF_CLOUD.leave());
   const saiu = await page.evaluate(() => GRAVOU.find(x => x[0] === 'update' && x[1] === 'grupos/g1' && 'membros' in x[2]));
@@ -492,16 +542,25 @@ test('sair do grupo: deixa também de ser organizador no banco', async ({ page }
 });
 
 /* cloud.js de verdade, com os módulos do Firebase trocados por um banco de mentira na página:
-   BANCO = {caminho: dados}; GRAVOU = o que o app mandou gravar */
+   BANCO = {caminho: dados}; GRAVOU = o que o app mandou gravar.
+   CONTA = quem entra ao tocar no Google; no celular a página recarrega, como no redirect de verdade.
+   LEITURA = 'cache' (sem internet, com cópia no aparelho) ou 'erro'. O aceite gravado continua no banco depois de recarregar */
 const SDK = {
   app: 'export const initializeApp = () => ({});',
-  auth: `export class GoogleAuthProvider {}
-    export const getAuth = () => ({}), getRedirectResult = async () => null, onAuthStateChanged = (a, f) => { setTimeout(() => f(window.EU || null)); };`,
-  firestore: `const { BANCO } = window, G = window.GRAVOU = [], foto = p => ({ id: p.split('/').pop(), exists: () => p in BANCO, data: () => BANCO[p], metadata: {} });
-    const caminho = (b, ...s) => [...(typeof b === 'string' ? [b] : []), ...s].join('/'), grava = tipo => async (p, d) => { G.push([tipo, p, d]); };
+  auth: `export class GoogleAuthProvider { setCustomParameters() {} }
+    let avisa; const guarda = u => sessionStorage.setItem('sdk.eu', JSON.stringify(u)), entra = u => { guarda(u); avisa(u); return { user: u }; };
+    export const getAuth = () => ({}), getRedirectResult = async () => null,
+      onAuthStateChanged = (a, f) => { avisa = f; setTimeout(() => f(window.EU || JSON.parse(sessionStorage.getItem('sdk.eu')))); },
+      signInWithPopup = async () => { if (window.FECHOU) throw { code: 'auth/popup-closed-by-user' }; return entra(window.CONTA); },
+      signInWithRedirect = async () => { guarda(window.CONTA); location.reload(); },
+      signInAnonymously = async () => entra({ uid: 'u-ze', isAnonymous: true }), updateProfile = async () => {},
+      signOut = async () => { window.EU = null; sessionStorage.removeItem('sdk.eu'); sessionStorage.setItem('sdk.saiu', '1'); };`,
+  firestore: `const { BANCO } = window, G = window.GRAVOU = [], foto = p => ({ id: p.split('/').pop(), exists: () => p in BANCO, data: () => BANCO[p], metadata: { fromCache: window.LEITURA === 'cache' } });
+    for (const k of Object.keys(localStorage)) if (k.startsWith('sdk.')) BANCO[k.slice(4)] = { ...BANCO[k.slice(4)], termos: JSON.parse(localStorage[k]) };
+    const caminho = (b, ...s) => [...(typeof b === 'string' ? [b] : []), ...s].join('/'), grava = tipo => async (p, d) => { G.push([tipo, p, d]); if (d && d.termos) localStorage.setItem('sdk.' + p, JSON.stringify(d.termos)); };
     export const initializeFirestore = () => ({}), persistentLocalCache = () => 0, persistentMultipleTabManager = () => 0, doc = caminho, collection = caminho,
-      getDoc = async p => foto(p), getDocFromServer = getDoc, setDoc = grava('set'), updateDoc = grava('update'), deleteDoc = grava('delete'), runTransaction = async () => {},
-      arrayUnion = x => x, arrayRemove = x => x, deleteField = () => null,
+      getDoc = async p => { if (window.LEITURA === 'erro' && p.startsWith('usuarios/')) throw { code: 'unavailable' }; return foto(p); }, getDocFromServer = getDoc, setDoc = grava('set'), updateDoc = grava('update'), deleteDoc = grava('delete'), runTransaction = async () => {},
+      arrayUnion = x => x, arrayRemove = x => x, deleteField = () => null, serverTimestamp = () => 'AGORA',
       onSnapshot = (p, f) => { setTimeout(() => f(p in BANCO ? foto(p) : { forEach() {} })); return () => {}; },
       writeBatch = () => { const l = []; return { set: (p, d) => l.push(['set', p, d]), update: (p, d) => l.push(['update', p, d]), delete: p => l.push(['delete', p]), commit: async () => { G.push(['lote', l]); } }; };`,
 };
@@ -515,7 +574,7 @@ async function abreNuvem(page, url, banco, eu) {
 for (const [quem, admins, limpa] of [['organizador', ['u-eu', 'u-saiu'], true], ['membro', ['u-org', 'u-saiu'], false]])
   test(`quem saiu e ficou como organizador: ${quem} ${limpa ? 'limpa a lista ao abrir' : 'não tenta gravar'}`, async ({ page }) => {
     const g = { nome: 'Vôlei', dono: admins[0], admins, membros: ['u-org', 'u-eu'], perfis: { 'u-org': { nome: 'Org' }, 'u-eu': { nome: 'Bia' } }, convite: 'x', dados: DADOS };
-    await abreNuvem(page, '/', { 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' } }, 'grupos/g1': g }, { uid: 'u-eu', displayName: 'Bia', email: '' });
+    await abreNuvem(page, '/', { 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' }, termos: { v: TERMOS } }, 'grupos/g1': g }, { uid: 'u-eu', displayName: 'Bia', email: '' });
     await page.waitForFunction(() => window.QF_CLOUD && QF_CLOUD.status === 'ready');
     const envios = await page.evaluate(() => GRAVOU.filter(x => x[0] === 'update' && 'admins' in x[2]).map(x => x[2]));
     expect(envios).toEqual(limpa ? [{ admins: 'u-saiu' }] : []);
@@ -529,7 +588,7 @@ test('convite desativado: a tela avisa que o link não vale mais', async ({ page
 
 test('organizador: trocar o link desativa o convite antigo em vez de apagar', async ({ page }) => {
   await abreNuvem(page, '/', {
-    'usuarios/u-org': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' } }, 'convites/velho': { gid: 'g1', nome: 'Vôlei' },
+    'usuarios/u-org': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' }, termos: { v: TERMOS } }, 'convites/velho': { gid: 'g1', nome: 'Vôlei' },
     'grupos/g1': { nome: 'Vôlei', dono: 'u-org', admins: ['u-org'], membros: ['u-org'], perfis: { 'u-org': { nome: 'Org', pid: 1 } }, convite: 'velho', dados: DADOS },
   }, { uid: 'u-org', displayName: 'Org' });
   await page.locator('[data-act="tab:galera"]').click();
@@ -612,6 +671,7 @@ test('excluir conta: na volta do Google a tela abre de novo sem excluir', async 
 test('excluir conta: quem entrou só com o nome acha em Meu nome', async ({ page }) => {
   await abreConvite(page, '/?c=x&j=emeu');
   await page.locator('#an-n').fill('Zé');
+  await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Confirmar só com meu nome' }).click();
   await page.evaluate(() => { QF_CLOUD.deletePlan = async () => ({ grupos: [] }); });
   await page.getByRole('button', { name: 'Meu nome' }).click();
@@ -685,4 +745,176 @@ test('convidado: quem entrou pelo link sai pelo Tirar do grupo; membro comum nã
   await page.locator('[data-act="tab:galera"]').click();
   await expect(page.locator('.roster')).toContainText('Bia');
   await expect(page.locator('.convs')).toHaveCount(0);
+});
+
+/* Aceite dos termos e da política: com o cloud.js de verdade e o banco de mentira (SDK) */
+const GRUPO = { nome: 'Vôlei', dono: 'u-org', admins: ['u-org'], membros: ['u-org', 'u-eu'], perfis: { 'u-org': { nome: 'Org', pid: 1 }, 'u-eu': { nome: 'Bia', pid: 2 } }, convite: 'x', dados: DADOS };
+const BIA = { uid: 'u-eu', displayName: 'Bia', email: '' };
+const banco = termos => ({ 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' }, ...(termos ? { termos: { v: termos } } : {}) }, 'grupos/g1': GRUPO, 'convites/x': { gid: 'g1', nome: 'Vôlei' } });
+const poe = (page, x) => page.addInitScript(x => Object.assign(window, x), x);
+const aceites = page => page.evaluate(() => GRAVOU.filter(x => x[2] && x[2].termos).map(x => [x[0], x[1], x[2]]));
+const caixa = page => page.getByRole('checkbox', { name: 'Li e aceito os Termos de uso e a Política de privacidade' });
+const ACEITOU = uid => [['set', `usuarios/${uid}`, { termos: { v: TERMOS, em: 'AGORA' } }]];
+const google = page => page.getByRole('button', { name: 'Entrar com Google' });
+const pediu = page => page.getByRole('button', { name: 'Aceitar e continuar' });
+const naAgenda = page => expect(page.locator('.ecard')).toHaveCount(2);
+
+test('termos: Google sem marcar a caixa não entra; marcada, entra e grava o aceite depois do login', async ({ page }) => {
+  await poe(page, { CONTA: BIA });
+  await abreNuvem(page, '/', banco());
+  await page.locator('.entrar').click();
+  await expect(caixa(page)).not.toBeChecked();
+  await google(page).click();
+  await expect(page.locator('#ac-e')).toHaveText('Marque a caixa pra continuar.');
+  await expect(caixa(page)).toBeFocused();
+  await expect(caixa(page)).toHaveAttribute('aria-invalid', 'true');
+  expect(await page.evaluate(() => QF_CLOUD.user)).toBeNull();
+  expect(await page.evaluate(() => sessionStorage.getItem('quemfica.aceite'))).toBeNull();
+
+  await page.keyboard.press('Space'); // o foco já está na caixa
+  await expect(caixa(page)).toBeChecked();
+  await expect(page.locator('#ac-e')).toBeEmpty();
+  // fechou a janela do Google: nada gravado, e a caixa continua marcada mesmo se a tela redesenhar
+  await page.evaluate(() => { window.FECHOU = true; });
+  await google(page).click();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'status' } })));
+  await expect(caixa(page)).toBeChecked();
+  expect(await aceites(page)).toEqual([]);
+  await page.evaluate(() => { window.FECHOU = false; });
+  await google(page).click();
+  await naAgenda(page);
+  expect(await aceites(page)).toEqual(ACEITOU('u-eu'));
+});
+
+test('termos: só com o nome também precisa da caixa, e o nome digitado não se perde', async ({ page }) => {
+  await page.clock.setFixedTime(QUINTA);
+  await abreNuvem(page, '/?c=x&j=emeu', banco());
+  const vai = page.getByRole('button', { name: 'Confirmar só com meu nome' });
+  await page.locator('#an-n').fill('Zé');
+  await vai.click();
+  await expect(caixa(page)).toBeFocused();
+  await expect(page.locator('#ac-e')).toBeVisible();
+  await expect(page.locator('#an-n')).toHaveValue('Zé');
+  expect(await page.evaluate(() => QF_CLOUD.user)).toBeNull();
+  await caixa(page).check();
+  await vai.click();
+  await expect(page.locator('.ecard')).toHaveCount(1); // visitante só vê o jogo do link
+  expect(await aceites(page)).toEqual(ACEITOU('u-ze'));
+  const entrou = await page.evaluate(() => GRAVOU.find(x => x[0] === 'update' && x[1] === 'grupos/g1')[2]['perfis.u-ze']);
+  expect(entrou).toMatchObject({ nome: 'Zé', visitante: true, semConta: true, jogo: 'emeu' });
+});
+
+test.describe('no iPhone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' });
+  test('termos: o aceite sobrevive à ida ao Google, que recarrega a página, e o convite também', async ({ page }) => {
+    await poe(page, { CONTA: { uid: 'u-novo', displayName: 'Nina', email: '' } });
+    await abreNuvem(page, '/?c=x', banco());
+    await caixa(page).check();
+    expect(await aceites(page)).toEqual([]);
+    await Promise.all([page.waitForEvent('load'), google(page).click()]);
+    await expect(page.getByRole('button', { name: 'Entrar no grupo' })).toBeVisible();
+    expect(await aceites(page)).toEqual(ACEITOU('u-novo'));
+    expect(await page.evaluate(() => sessionStorage.getItem('quemfica.aceite'))).toBeNull();
+  });
+});
+
+for (const [nome, versao, texto] of [['conta antiga', null, 'Falta só um passo.'], ['versão nova', '2020-01-01', 'Nossos textos mudaram.']])
+  test(`termos: ${nome} pede uma vez, antes de abrir o grupo`, async ({ page }) => {
+    await page.clock.setFixedTime(QUINTA);
+    await abreNuvem(page, '/', banco(versao), BIA);
+    await expect(pediu(page)).toBeVisible();
+    await expect(page.locator('.hero')).toContainText(texto);
+    await expect(page.getByRole('button', { name: 'Sair da conta' })).toBeVisible();
+    expect(await page.evaluate(() => [QF_CLOUD.group, GRAVOU])).toEqual([null, []]); // nada aberto nem gravado ainda
+    if (!versao) await expect(page).toHaveScreenshot('termos-conta-antiga.png');
+    await pediu(page).click();
+    await naAgenda(page);
+    expect(await aceites(page)).toEqual(ACEITOU('u-eu'));
+    await page.reload();
+    await naAgenda(page);
+    await expect(pediu(page)).toHaveCount(0);
+    expect(await aceites(page)).toEqual([]);
+  });
+
+test('termos: quem já aceitou uma versão mais nova não é perguntado por um app antigo', async ({ page }) => {
+  await abreNuvem(page, '/', banco('2099-01-01'), BIA);
+  await naAgenda(page);
+  expect(await aceites(page)).toEqual([]);
+});
+
+test('termos: Sair da conta não grava aceite e volta pro modo sem conta', async ({ page }) => {
+  await abreNuvem(page, '/', banco());
+  await page.evaluate(u => sessionStorage.setItem('sdk.eu', JSON.stringify(u)), BIA);
+  await page.reload();
+  await expect(pediu(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Sair da conta' }).click();
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('sdk.')))).toEqual([]);
+});
+
+test('termos: conta antiga abrindo convite aceita primeiro e o convite continua', async ({ page }) => {
+  await abreNuvem(page, '/?c=x&j=emeu', { ...banco(), 'usuarios/u-novo': {} }, { uid: 'u-novo', isAnonymous: true, displayName: 'Nina' });
+  await expect(page.locator('#view')).toContainText('se sair, não dá mais pra mudar sua resposta');
+  await pediu(page).click();
+  await expect(page.getByRole('button', { name: 'Entrar só neste jogo' })).toBeVisible();
+});
+
+for (const LEITURA of ['cache', 'erro'])
+  test(`termos: falha de rede (${LEITURA}) não bloqueia, e pede na próxima vez com conexão`, async ({ page }) => {
+    await poe(page, { LEITURA });
+    await abreNuvem(page, '/', banco(), BIA);
+    if (LEITURA === 'cache') await naAgenda(page); // com 'erro' a lista de grupos não veio: segue sem grupo, como já era
+    else await page.waitForFunction(() => window.QF_CLOUD && QF_CLOUD.status === 'noGroup');
+    await expect(pediu(page)).toHaveCount(0);
+    expect(await aceites(page)).toEqual([]);
+    await poe(page, { LEITURA: '' });
+    await page.reload();
+    await expect(pediu(page)).toBeVisible();
+  });
+
+test('termos: quem voltou do Google pra excluir a conta não precisa aceitar', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('quemfica.excluir', '1'));
+  await abreNuvem(page, '/', banco(), BIA);
+  await expect(sheet(page).getByRole('heading', { name: 'Excluir minha conta' })).toBeVisible();
+  expect(await aceites(page)).toEqual([]);
+});
+
+test('termos: sem conta não pede nada, e Agora não dispensa o aceite', async ({ page }) => {
+  await abreNuvem(page, '/', banco());
+  await page.waitForFunction(() => window.QF_CLOUD && QF_CLOUD.status === 'signedOut');
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(pediu(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ver com um exemplo' }).click();
+  await sheet(page).getByRole('button', { name: 'Carregar' }).click();
+  await expect(page.locator('.ecard')).toHaveCount(1);
+  await page.locator('.entrar').click();
+  await expect(caixa(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Agora não' }).click();
+  await expect(page.locator('.ecard')).toHaveCount(1);
+});
+
+test('termos: a página abre pelo app, tem a mesma versão do código e cabe no celular', async ({ page }) => {
+  await abre(page);
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.locator('[data-act="grpseg:ajustes"]').click();
+  await page.getByRole('link', { name: 'Termos de uso' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Termos de uso');
+  await expect(page.locator('time')).toHaveAttribute('datetime', TERMOS);
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  for (const href of await page.locator('a[href*="#"]').evaluateAll(l => l.map(a => a.getAttribute('href')))) {
+    await page.goto(href);
+    await expect(page.locator('#' + href.split('#')[1])).toBeVisible();
+  }
+});
+
+test('termos: sem internet, /termos abre os termos e não troca a cópia guardada do app', async ({ page, context }) => {
+  await page.goto('/termos');
+  await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })); });
+  await page.reload(); // com internet, passando pelo service worker
+  await context.setOffline(true);
+  await page.goto('/termos');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Termos de uso');
+  await page.goto('/');
+  await expect(page.locator('#app')).toBeVisible();
 });

@@ -42,6 +42,7 @@ Celular (Safari / Chrome)
 | --- | --- |
 | `index.html` | Casca: cabeçalho, área da tela, barra de abas e o contêiner dos modais. Metatags de PWA e iPhone. |
 | `privacidade.html` | Política de privacidade e como excluir a conta. Abre em `/privacidade`. Mudou o que o app guarda? Mude aqui também. |
+| `termos.html` | Termos de uso. Abre em `/termos`. Mudança importante aqui ou na política: troque a data em `window.QF_TERMOS` (`app.js`) e no topo da página, e o app pede o aceite de novo. |
 | `styles.css` | Visual. Cores claras e escuras em variáveis CSS (`--ld*`), sem `light-dark()`, pra funcionar no iOS 16. |
 | `app.js` | Estado, regras, telas e eventos. Detalhes abaixo. |
 | `movimento.js` | Animações e sons. O `app.js` chama `gesto(nome, detalhe)` depois de um toque. Sem este arquivo, o app funciona igual. O som é gerado no navegador (Web Audio) e a escolha do botão **Som** fica só no aparelho. |
@@ -91,7 +92,7 @@ Valores em dinheiro são números em reais (`12.5`) e só viram texto na tela (`
 
 | Documento | Conteúdo | Quem escreve |
 | --- | --- | --- |
-| `usuarios/{uid}` | `{grupos[], atual, nomes{}}`: grupos da pessoa | a própria pessoa |
+| `usuarios/{uid}` | `{grupos[], atual, nomes{}, termos{v, em}}`: grupos da pessoa e aceite dos termos (versão e hora do servidor) | a própria pessoa |
 | `convites/{token}` | `{gid, nome}`. O token é o segredo do link e só abre enquanto for o convite atual do grupo. Trocado, vira `{gid, desativado: true}` e fica lá: ninguém apaga nem reaproveita. | organizador |
 | `grupos/{gid}` | `{nome, dono, admins[], membros[], perfis{uid: {nome, foto, pid}}, convite, dados}`. `dados` é o estado `S` sem o que é do aparelho nem do dia. | organizador; membro só o próprio perfil e entrar/sair |
 | `grupos/{gid}/dias/{aaaa-mm-dd}` | `{ev[], h[]}`: lances e partidas do dia | organizador; quem marca o placar, só hoje e um lance ou partida por vez |

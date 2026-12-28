@@ -14,6 +14,8 @@ const HOUSE={
   futevolei:['Bola na linha é dentro','Sem cabeça no saque','Máximo de 3 toques por lado','Quem chega entra no fim da fila']
 };
 const KEY='quemfica.v1';
+/* versão dos termos e da política de privacidade: é a data dos textos. Mudou algo importante neles? Troque aqui e em termos.html, e o app pede o aceite de novo */
+window.QF_TERMOS='2026-12-28';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -131,9 +133,11 @@ function gated(){
   const st=QF()?QF().status:'loading';
   if(inGroup)return st!=='ready';
   if(st==='ready')return false;
-  if(wantAccount||invited)return true;
+  if(wantAccount||invited||st==='aceite'&&QF().grupos.length)return true;
   return hadGroup()&&(st==='loading'||st==='error');
 }
+/* ninguém entrou na conta: mostra o Entrar no cabeçalho e na Agenda vazia. No 'loading' não, pra não piscar pra quem já entrou */
+const deslogado=()=>HAS_CLOUD&&!inGroup&&!gated()&&!!QF()&&['signedOut','error'].includes(QF().status);
 /* volta pros dados do aparelho */
 function useDevice(){
   inGroup=false;novas=[];localStorage.removeItem('quemfica.grupo');
@@ -216,6 +220,7 @@ function dropVisitors(){
 }
 function autoAddVisitor(){
   const C=QF(),x=C.autoAdd;if(!x||C.myPid())return;C.autoAdd=null;
+  askedPick=true; // já está entrando: sem isto, o aviso da nuvem chamaria joinList() e gravaria a pessoa de novo
   C.addMe(x).catch(e=>{console.error(e);S.toast='Não deu pra te colocar na lista do jogo. Abra o link de novo.';render()});
 }
 function openLinked(){
@@ -230,6 +235,7 @@ function openLinked(){
 window.addEventListener('qfcloud',ev=>{
   const C=QF(),t=ev.detail.type;
   const out=C.status==='signedOut'||C.status==='noGroup';
+  if(C.status!=='signedOut')aceito=false;
   if(t==='data'){inGroup=true;invited=false;askAccount(false);localStorage.setItem('quemfica.grupo','1');applyCloud();novidades();renovaPush();if(autoDia()){save();render()}autoAddVisitor();openLinked()}
   else if(out){
     if(inGroup)useDevice();else localStorage.removeItem('quemfica.grupo');
@@ -543,7 +549,15 @@ function vTimes(){
   <ul class="list feed hist">${today_.map((h,i)=>`<li><button data-act="hed:${S.h.indexOf(h)}"><span>${today_.length-i}. ${h.t?`<small class="hora">${esc(h.t)}</small> `:''}<span class="tag a">${SIDE.a}</span> ${placar(h.sa,h.sb,h.u)||'×'} <span class="tag b">${SIDE.b}</span></span><span>venceu ${SIDE[h.w]} <em aria-hidden="true">✎</em></span></button></li>`).join('')}</ul>`:''}`;
 }
 const GICON='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>';
-const PRIV='<p class="explain c" style="margin-top:12px"><a href="/guia">Como usar</a> · <a href="/privacidade">Política de privacidade</a></p>';
+const PRIV='<p class="explain c" style="margin-top:12px"><a href="/guia">Como usar</a> · <a href="/termos">Termos de uso</a> · <a href="/privacidade">Política de privacidade</a></p>';
+/* aceite dos termos. Os links abrem em outra aba: na mesma, a volta perderia o link do convite */
+const DOCS='<a href="/termos" target="_blank" rel="noopener">Termos de uso</a> e a <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>';
+let aceito=false; // a tela de entrada é redesenhada a cada aviso da nuvem: a caixa continua como estava
+const aceiteCk=()=>`<label class="ck w"><input type="checkbox" id="ac" aria-describedby="ac-e" ${aceito?'checked':''}><span>Li e aceito os ${DOCS}</span></label><p class="erro w" id="ac-e" role="alert"></p>`;
+function faltaAceite(){
+  const c=$('ac');if(c.checked)return false;
+  c.setAttribute('aria-invalid','true');$('ac-e').textContent='Marque a caixa pra continuar.';c.focus();return true;
+}
 const first=n=>esc(String(n||'').split(' ')[0]);
 function localCount(){const L=load();return L&&L.players&&L.players.length?{p:L.players.length,e:(L.evs||[]).length}:null}
 function vGate(){
@@ -554,8 +568,10 @@ function vGate(){
   if(st==='error')return hero(esc(C.error||'Sem conexão.'))+`<div class="gate-acts"><button class="btn dark" data-act="reload">Tentar de novo</button><button class="btn" data-act="uselocal">Voltar pra Agenda</button></div>`;
   const soNome=C.invite&&sessionStorage.getItem(JOGO); // sem conta só com link de um jogo: sem jogo o visitante não teria o que ver
   if(st==='signedOut')return hero(!C.invite&&invited?'Esse link de convite não vale mais. Peça um link novo pra quem organiza.':C.invite?`Você foi chamado pro grupo <b>${esc(C.invite.nome)}</b>. ${soNome?'Confirme presença só com seu nome ou entre com o Google.':'Entre com sua conta Google pra confirmar presença nos jogos.'}`:'Agenda, presença, sorteio de times e placar da resenha, com a galera toda no mesmo grupo.')+err+
-    (soNome?`<form class="evf gname" id="an"><label class="w">Seu nome<input id="an-n" maxlength="24" placeholder="Ex.: Vitão" autocomplete="off" enterkeyhint="done"></label><p class="explain w" id="an-e" role="alert"></p><div class="acts" style="grid-template-columns:1fr"><button class="btn lime" type="submit">Confirmar só com meu nome</button></div></form>`:'')+
-    `<div class="gate-acts"><button class="btn gbtn" data-act="signin">${GICON}Entrar com Google</button><button class="btn" data-act="uselocal">Agora não</button></div><p class="explain c">${soNome?'Sem conta, só dá pra mudar sua resposta neste celular. ':''}O app usa só seu nome, e-mail e foto da conta Google. <a href="/privacidade">Privacidade</a></p>`;
+    (soNome?`<form class="evf gname" id="an"><label class="w">Seu nome<input id="an-n" maxlength="24" placeholder="Ex.: Vitão" autocomplete="off" enterkeyhint="done"></label><p class="explain w" id="an-e" role="alert"></p>${aceiteCk()}<div class="acts" style="grid-template-columns:1fr"><button class="btn lime" type="submit">Confirmar só com meu nome</button></div></form>`:`<div class="evf gname">${aceiteCk()}</div>`)+
+    `<div class="gate-acts"><button class="btn gbtn" data-act="signin">${GICON}Entrar com Google</button><button class="btn" data-act="uselocal">Agora não</button></div><p class="explain c">${soNome?'Sem conta, só dá pra mudar sua resposta neste celular. ':''}O app usa só seu nome, e-mail e foto da conta Google.</p>`;
+  if(st==='aceite')return hero(`Oi, ${first(C.user.nome)}! ${C.termosMudaram?'Nossos textos mudaram.':'Falta só um passo.'} Leia os ${DOCS} pra continuar.`)+err+
+    `<div class="gate-acts"><button class="btn lime" data-act="aceitar">Aceitar e continuar</button><button class="btn" data-act="signout">Sair da conta</button></div><p class="explain c">Ao tocar em Aceitar e continuar, você confirma que leu e aceita os dois. ${C.user.semConta?'Você entrou só com o nome: se sair, não dá mais pra mudar sua resposta. ':''}Prefere excluir ${C.user.semConta?'seus dados':'sua conta'}? <a href="/privacidade#sem-acesso" target="_blank" rel="noopener">Veja como</a>.</p>`;
   if(st==='invite')return hero(`Oi, ${first(C.user.nome)}! Você foi chamado pro grupo <b>${esc(C.invite.nome)}</b>.`)+err+
     `<div class="evf gname"><label class="w">Como você quer ser chamado?<input id="vn" maxlength="24" value="${esc(C.user.nome.slice(0,24))}" autocomplete="off" enterkeyhint="done"></label><p class="explain w">É assim que seu nome aparece nos jogos, times e placar.</p></div>`+(sessionStorage.getItem(JOGO)?`<div class="gate-acts"><button class="btn lime" data-act="joinjogo">Entrar só neste jogo</button>${C.user.semConta?'':'<button class="btn" data-act="join">Entrar no grupo todo</button>'}<button class="btn" data-act="nojoin">Agora não</button></div><p class="explain" style="text-align:center">Só neste jogo: você confirma presença e vê o placar, sem ver a lista da galera.</p>`:`<div class="gate-acts"><button class="btn lime" data-act="join">Entrar no grupo</button><button class="btn" data-act="nojoin">Agora não</button></div>`);
   if(st==='noGroup'){const L=localCount();return hero(`Oi, ${first(C.user.nome)}! Crie o grupo da sua resenha e depois mande o link de convite pra galera.`)+err+
@@ -570,7 +586,7 @@ const takenPids=()=>new Set(Object.entries(QF().group.perfis).filter(([u,p])=>u!
 const freePlayers=()=>{const t=takenPids();return S.players.filter(p=>!isV(p)&&!t.has(p.id)).sort(byName)};
 /* quem só joga entra na lista com o nome do Google, sem precisar de quem organiza */
 function joinList(){
-  QF().addMe().then(()=>{S.toast='Pronto, você está na lista de jogadores. Quer um apelido? Aba Grupo › Ajustes.';render()})
+  QF().addMe(...(visitor()?[{v:true,vev:QF().myGame()||'',d:today()}]:[])).then(()=>{S.toast='Pronto, você está na lista de jogadores. Quer um apelido? Aba Grupo › Ajustes.';render()})
     .catch(e=>{console.error(e);S.toast='Não deu pra te colocar na lista. Confira a internet e toque em “Entrar na lista”.';render()});
 }
 function openPickMe(){
@@ -1245,7 +1261,7 @@ function vAgenda(){
   return`${joinNote()}${installNote()}${novas.length?`<div class="note nov"><span><b>Novidades</b>${novas.map(t=>`<br>• ${esc(t)}`).join('')}</span><button class="btn sm" data-act="novok">Ok</button></div>`:''}
   ${pushPode()?`<div class="note"><span>Quer aviso no celular quando cancelarem um jogo, abrir vaga pra você ou tiver jogo novo?</span><span class="row" style="flex-wrap:nowrap"><button class="btn sm dark" data-act="push">Avisar no celular</button><button class="btn sm" data-act="nopush" aria-label="Dispensar">×</button></span></div>`:''}${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   <h2 style="margin-top:0">Próximos jogos <small>${visitor()?'':'<button class="btn sm dark" data-act="evnew">+ Novo jogo</button>'}${visitor()?'<button class="btn sm" data-act="nick">Meu nome</button>':''}</small></h2>
-  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):'<div class="note"><span>Comece cadastrando a galera na aba Grupo, depois crie o primeiro jogo aqui.'+(inGroup?'':' Pra ver como funciona, use o exemplo.')+'</span></div>'+(inGroup?'':'<button class="btn dark" data-act="demo">Ver com um exemplo</button>'))}</div>
+  <div class="list" style="display:grid;gap:10px">${evs.map(e=>ecard(e,false)).join('')||(member()?'<p class="empty">Nenhum jogo marcado ainda. Quando marcarem, aparece aqui.</p>':S.players.length?(past.length?'<p class="empty">Nenhum jogo marcado. Crie o próximo.</p>':'<p class="empty">Nenhum jogo marcado. Crie o primeiro.</p>'):(deslogado()?`<div class="note" style="display:block"><b>Já tem grupo?</b> Entre com a mesma conta Google de antes pra ver seus jogos.<button class="btn gbtn" style="width:100%;margin-top:10px" data-act="gocloud">${GICON}Entrar com Google</button></div>`:'')+'<div class="note"><span>'+(deslogado()?'Vai usar sem conta? ':'')+'Comece cadastrando a galera na aba Grupo, depois crie o primeiro jogo aqui.'+(inGroup?'':' Pra ver como funciona, use o exemplo.')+'</span></div>'+(inGroup?'':'<button class="btn dark" data-act="demo">Ver com um exemplo</button>'))}</div>
   ${past.length?`<h2>Já rolaram <small>${past.length}</small></h2><div class="list past" style="display:grid;gap:10px">${past.map(e=>ecard(e,false)).join('')}</div>`:''}`;
 }
 let ciOff=[];
@@ -1271,7 +1287,7 @@ function startEv(e,came){
 
 function render(){
   const gate=gated();
-  $('app').classList.toggle('gate',gate);document.body.classList.toggle('member',member());document.body.classList.toggle('visitor',visitor());document.body.classList.toggle('noscore',ready()&&!canScore());
+  $('app').classList.toggle('gate',gate);$('app').classList.toggle('fora',deslogado());document.body.classList.toggle('member',member());document.body.classList.toggle('visitor',visitor());document.body.classList.toggle('noscore',ready()&&!canScore());
   if(visitor()&&S.tab==='galera')S.tab='agenda';
   const aberto=S.tab==='agenda'&&S.evOpen&&evById(S.evOpen);if(aberto)S.sp=aberto.sp; // o esporte é o do jogo aberto
   document.body.dataset.sp=S.sp||'volei'; // cada esporte tem sua cor (cabeçalho, botões do esporte)
@@ -1293,12 +1309,13 @@ document.addEventListener('click',ev=>{
   if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback step grpseg grpsp close toast sf stat evinv evcopy rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom meu pfsp lado som delacc delauth'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
   if(plan&&(['finok','finmix','finso','finde','finrod','sairvolta'].includes(a)||a==='sairok'&&noFim&&plan.m!==S.m)&&!planoVale())return;
   switch(a){
-    case'signin':QF().signIn();return;
+    case'signin':if(!faltaAceite())QF().signIn(true);return;
+    case'aceitar':el.disabled=true;askAccount(true);QF().aceitar();return;
     case'signout':QF().signOut();return;
     case'delacc':openDelete();return;
     case'delauth':el.disabled=true;QF().reauth().then(openDelete).catch(e=>{console.error(e);el.disabled=false;const p=$('del-e');if(p)p.textContent=e.code==='auth/user-mismatch'?'Essa é outra conta. Escolha a mesma que você usa aqui.':'Não deu pra confirmar com o Google. Tente de novo.'});return;
     case'uselocal':{ // sair da tela de conta/grupo e ficar na Agenda
-      askAccount(false);invited=false;sessionStorage.removeItem(JOGO);history.replaceState(history.state,'',location.pathname+(EMU?'?emu':''));
+      askAccount(false);invited=false;aceito=false;sessionStorage.removeItem(JOGO);history.replaceState(history.state,'',location.pathname+(EMU?'?emu':''));
       const C=QF();if(C&&C.status==='noGroup'&&C.grupos&&C.grupos.length){C.switchGroup(C.grupos[0]);return}
       if(inGroup||!C||C.status!=='signedOut')useDevice();
       S.tab='agenda';closeSheet();render();return}
@@ -1481,9 +1498,14 @@ document.addEventListener('click',ev=>{ // busca no Maps o que já foi digitado;
   const q=[$('ef-loc').value.trim(),addrTxt({addr:$('ef-addr').value})].filter((v,i,a)=>v&&a.indexOf(v)===i).join(', ');
   if(q)ev.target.href=mapUrl({loc:q});
 });
+document.addEventListener('change',ev=>{
+  if(ev.target.id!=='ac')return;
+  aceito=ev.target.checked;ev.target.removeAttribute('aria-invalid');$('ac-e').textContent='';
+});
 document.addEventListener('submit',ev=>{
   if(ev.target.id==='an'){ev.preventDefault();const n=$('an-n').value.trim();if(!n){$('an-e').textContent='Escreva seu nome pra galera saber quem vai.';$('an-n').focus();return}
-    ev.target.querySelector('button').disabled=true;QF().signInAnon({nome:n,jogo:sessionStorage.getItem(JOGO)||'',d:today()});return}
+    $('an-e').textContent='';if(faltaAceite())return;
+    ev.target.querySelector('button').disabled=true;QF().signInAnon({nome:n,jogo:sessionStorage.getItem(JOGO)||'',d:today()},true);return}
   if(ev.target.id==='gf'){ev.preventDefault();const n=$('gf-n').value.trim();if(!n)return;let base=emptyState();
     if($('gf-imp')&&$('gf-imp').checked){const L=load();if(L){const keep=S;S=L;migrate();base=S;S=keep}}
     ev.target.querySelector('[type=submit]').disabled=true;QF().createGroup(n,base).catch(e=>{console.error(e);S.toast='Não deu pra criar o grupo. Tente de novo.';render()});return}

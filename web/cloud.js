@@ -9,6 +9,11 @@ const CFG = EMU ? { apiKey: 'demo-key', projectId: 'demo-quemfica', authDomain: 
 const HOME = EMU ? '/?emu' : '/';
 const LOCAL = ['tab', 'evOpen', 'step', 'toast', 'noInstall', 'sf', 'stat', 'sp', 'evForm'];
 const clean = o => JSON.parse(JSON.stringify(o));
+/* versão atual dos termos (vem do app.js). Sem ela, o app.js guardado no aparelho é antigo e não tem a tela do aceite: não pede */
+const TERMOS = window.QF_TERMOS || '';
+/* aceite marcado antes do login: espera aqui a volta do Google, que no celular recarrega a página */
+const ACEITE = 'quemfica.aceite';
+const guardaAceite = aceitou => { if (aceitou && TERMOS) sessionStorage.setItem(ACEITE, TERMOS); };
 
 const C = window.QF_CLOUD = {
   on: !!CFG, status: CFG ? 'loading' : 'off', user: null, gid: null, group: null, invite: null, error: '',
@@ -34,7 +39,7 @@ async function boot() {
     localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }),
   });
   if (EMU) { A.connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true }); F.connectFirestoreEmulator(db, location.hostname, 8080); }
-  const { doc, collection, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, deleteField, writeBatch, runTransaction } = F;
+  const { doc, collection, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, deleteField, serverTimestamp, writeBatch, runTransaction } = F;
 
   const params = new URLSearchParams(location.search);
   const token = params.get('c');
@@ -42,7 +47,9 @@ async function boot() {
 
   /* ---------- login ---------- */
   const mobile = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || matchMedia('(display-mode: standalone)').matches;
-  C.signIn = async () => {
+  /* aceitou: a pessoa marcou a caixa dos termos */
+  C.signIn = async aceitou => {
+    guardaAceite(aceitou);
     const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
     try {
       if (mobile && !EMU) await A.signInWithRedirect(auth, p);
@@ -55,8 +62,8 @@ async function boot() {
   /* sem conta Google: login anônimo do Firebase com o nome digitado; entra direto como visitante do jogo do link.
      O uid anônimo vive só neste navegador (limpar os dados ou "Sair" perde a presença).
      Dava pra virar conta Google depois com A.linkWithPopup (mesmo uid, a presença fica), mas ainda não tem botão pra isso. */
-  C.signInAnon = async opts => {
-    C.anon = opts;
+  C.signInAnon = async (opts, aceitou) => {
+    C.anon = opts; guardaAceite(aceitou);
     try { const { user } = await A.signInAnonymously(auth); await A.updateProfile(user, { displayName: opts.nome }); }
     catch (e) {
       console.error(e); C.anon = null;
@@ -73,8 +80,26 @@ async function boot() {
     stop();
     if (!u) { C.user = null; C.group = null; C.gid = null; return setStatus('signedOut', { invite: token ? await peekInvite(token) : null }); }
     C.user = { uid: u.uid, semConta: u.isAnonymous, nome: u.displayName || (C.anon && C.anon.nome) || (u.email || '').split('@')[0] || 'Sem nome', email: u.email || '', foto: u.photoURL || '' };
-    const me = await getDoc(doc(db, 'usuarios', u.uid)).then(s => s.data() || {}).catch(() => ({}));
+    const lido = await getDoc(doc(db, 'usuarios', u.uid)).catch(() => null), me = (lido && lido.data()) || {};
     C.grupos = me.grupos || []; C.nomes = me.nomes || {};
+    const marcou = sessionStorage.getItem(ACEITE), antes = (me.termos || {}).v || '';
+    sessionStorage.removeItem(ACEITE);
+    // "menor que", e não "diferente": um app antigo aberto em outro aparelho não pede de novo o que já foi aceito
+    if (antes < TERMOS) {
+      if (marcou === TERMOS) gravaAceite();
+      // só pede se o servidor respondeu: sem internet ou com erro, fica pra próxima vez.
+      // Quem voltou do Google pra excluir a conta também passa: não precisa aceitar pra sair
+      else if (lido && !lido.metadata.fromCache && !sessionStorage.getItem('quemfica.excluir')) {
+        C.aceitar = () => { gravaAceite(); return entra(u, me); };
+        return setStatus('aceite', { termosMudaram: !!antes });
+      }
+    }
+    return entra(u, me);
+  });
+  /* não espera a resposta: sem internet o Firestore guarda e envia depois. Se o servidor negar, o app pede de novo na próxima vez */
+  const gravaAceite = () => { setDoc(doc(db, 'usuarios', C.user.uid), { termos: { v: TERMOS, em: serverTimestamp() } }, { merge: true }).catch(e => console.error(e)); };
+  /* depois do login e do aceite: convite, grupo ou tela de criar grupo */
+  async function entra(u, me) {
     if (token) {
       const inv = await peekInvite(token);
       if (inv && C.grupos.includes(inv.gid)) {
@@ -91,7 +116,7 @@ async function boot() {
     if (me.atual && C.grupos.includes(me.atual)) return open(me.atual);
     if (C.grupos.length) return open(C.grupos[0]);
     setStatus('noGroup');
-  });
+  }
 
   const removed = gid => getDoc(doc(db, 'grupos', gid)).then(() => false, e => e.code === 'permission-denied');
   /* tira o grupo da minha lista (fui removido ou ele não existe mais) */
