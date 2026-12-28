@@ -234,10 +234,11 @@ test('excluir conta: quem sai tira só o próprio nome da lista', async () => {
   await pode('owner', [k, { r: { 1: vai, 2: vai } }]);
   await nega('bia', [k, { r: { 2: vai } }]);
   await pode('bia', [k, { r: { 1: vai } }]);
-  await pode('bia', [p, semEu(g, 'bia', semJogador(g, 1))]);
+  await nega('bia', [p, semEu(g, 'bia', semJogador(g, 1))]); // sem ficar em excluidos
+  await pode('bia', [p, semEu(g, 'bia', { ...semJogador(g, 1), excluidos: ['bia'] })]);
   assert.equal(await le('bia', p), 403);
   await pode('owner', [p, g]);
-  await pode('anon-ze', [p, semEu(g, 'anon-ze', semJogador(g, 2))]);
+  await pode('anon-ze', [p, semEu(g, 'anon-ze', { ...semJogador(g, 2), excluidos: ['anon-ze'] })]);
 });
 test('excluir conta: só o dono passa o grupo, saindo dele, pra quem é do grupo e tem conta', async () => {
   const b0 = (await grupo()).g, { g, p } = await grupo({ admins: ['org', 'bia'], perfis: { ...b0.perfis, vis: { nome: 'Vis', foto: '', pid: null, visitante: true } }, membros: [...b0.membros, 'vis'] });
@@ -271,15 +272,15 @@ test('excluir conta: dono apaga o grupo inteiro', async () => {
 
 test('jogo: membro cria e mexe só no próprio, com campos limitados', async () => {
   const { g, p } = await grupo(), [e1, eb] = g.dados.evs, evs = (l, jogoPos) => ({ ...comDados(g, { evs: l }), ...(jogoPos === undefined ? {} : { jogoPos }) });
-  await pode('novo', [p, evs([e1, eb, jogo('enovo', 'novo')])]);
+  await pode('novo', [p, evs([e1, eb, jogo('enovo_novo', 'novo')])]);
   for (const sp of ['futebol', 'basquete', 'futevolei']) {
     await pode('owner', [p, g]);
-    await pode('novo', [p, evs([e1, eb, { ...jogo('enovo', 'novo'), sp }])]);
+    await pode('novo', [p, evs([e1, eb, { ...jogo('enovo_novo', 'novo'), sp }])]);
   }
   await pode('owner', [p, g]);
-  await nega('anon-ze', [p, evs([e1, eb, jogo('ez', 'anon-ze')])]);
+  await nega('anon-ze', [p, evs([e1, eb, jogo('ez_anon-ze', 'anon-ze')])]);
   for (const x of [{ id: 'e"><img>' }, { t: GRANDE }, { f: '"><img>' }, { min: '"><img>' }, { date: GRANDE }, { paid: { 1: GRANDE } }, { sp: GRANDE }, { sp: 'xadrez' }, { vagas: GRANDE }, { rep: GRANDE }])
-    await nega('novo', [p, evs([e1, eb, { ...jogo('enovo', 'novo'), ...x }])]);
+    await nega('novo', [p, evs([e1, eb, { ...jogo('enovo_novo', 'novo'), ...x }])]);
   await nega('bia', [p, evs([{ ...e1, n: 'Meu' }, eb], 0)]);
   await nega('bia', [p, evs([e1, { ...eb, t: GRANDE }], 1)]);
   await nega('bia', [p, evs([e1, { ...eb, sp: 'xadrez' }], 1)]);
@@ -299,7 +300,7 @@ test('presença: cada um só a própria, e pequena', async () => {
   await nega('bia', [k, { r: { 1: vai, 2: vai } }]);
   await nega('bia', [k, { r: { 2: { ...vai, lixo: GRANDE } } }]);
   await nega('bia', [k, { r: { 2: { s: GRANDE, at: 1 } } }]);
-  await pode('anon-ze', [k, { r: { 2: vai, 3: { s: 'nao', at: 1, late: true, nf: 1, pg: 1 } } }]);
+  await pode('anon-ze', [k, { r: { 2: vai, 3: { s: 'nao', at: 1, pg: 1 } } }]);
   await pode('anon-ze', [k, { r: { 2: vai } }]);
   await nega('novo', [k, { r: { 2: vai, 4: vai } }]);
 });
@@ -387,4 +388,101 @@ test('usuarios: a versão antiga do app continua gravando, com ou sem aceite e c
   assert.equal(await usuario(eu, eu, { atual: 'g2' }), 200);
   assert.equal(await usuario(eu, eu, { nomes: { g2: 'Racha' } }), 200);
   assert.equal(await usuario(eu, eu, {}, { campos: ['atual'] }), 200); // sair do grupo apaga o campo
+});
+
+/* Ataques da verificação de segurança de 28/12/2026: todos passavam antes */
+const entraNo = (g, uid, x) => ({ ...g, membros: [...g.membros, uid], perfis: { ...g.perfis, [uid]: { nome: 'Eu', foto: '', pid: null, ...x } }, ultimoConvite: g.convite });
+test('ataque: entrar e sair não apaga os nomes sem conta um por um', async () => {
+  const { g, p } = await grupo();
+  const v = entraNo(g, 'anon-x', { visitante: true, jogo: 'e1' });
+  await pode('anon-x', [p, v]);
+  await nega('anon-x', [p, comPerfil(v, 'anon-x', { pid: 4 })]); // visitante não assume nome da lista
+  const m = comPerfil(entraNo(g, 'mau'), 'mau', { pid: 4 });
+  await pode('owner', [p, m]);
+  const fora = semEu(m, 'mau', { ...semJogador(m, 3), excluidos: ['mau'] });
+  await nega('mau', [p, semEu(m, 'mau', semJogador(m, 3))]);
+  await nega('mau', [p, { ...fora, excluidos: ['bia'] }]);
+  await pode('mau', [p, fora]);
+  await nega('mau', [p, entraNo(fora, 'mau')]); // com a mesma conta não volta
+  await nega('mau', [p, { ...entraNo(fora, 'mau'), excluidos: [] }]);
+  await nega('bia', [p, { ...fora, excluidos: [] }]);
+  await pode('outra', [p, entraNo(fora, 'outra')]);
+});
+test('ataque: jogo com id repetido não apaga as presenças do jogo de outra pessoa', async () => {
+  const { g, p } = await grupo(), k = `${p}/presencas/e1@${HOJE}`, meu = jogo('eabc_bia', 'bia'), com = j => comDados(g, { evs: [...g.dados.evs, j] });
+  await pode('owner', [k, { r: { 1: { s: 'vai', at: 1 } } }], [`${p}/presencas/eabc_bia@${HOJE}`, { r: { 1: { s: 'vai', at: 1 } } }]);
+  for (const id of ['e1', 'eabc', 'eabc_novo', 'eabc_bia_novo', 'x_bia']) await nega('bia', [p, com(jogo(id, 'bia'))]);
+  await pode('bia', [p, com(meu)]);
+  await nega('bia', [p, { ...com({ ...meu, id: 'e1' }), jogoPos: 2 }]);
+  await nega('bia', [p, { ...com(meu), jogoPos: 2 }], [k, null]);
+  await pode('bia', [p, { ...g, jogoPos: 2 }], [`${p}/presencas/eabc_bia@${HOJE}`, null]); // excluir o próprio segue normal
+  await pode('owner', [p, g]);
+  const uid = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4', G = { ...g, membros: [...g.membros, uid], perfis: { ...g.perfis, [uid]: { nome: 'U', foto: '', pid: null } } };
+  await pode('owner', [p, G]);
+  await pode(uid, [p, comDados(G, { evs: [...g.dados.evs, jogo(`e${Date.now().toString(36)}_${uid}`, uid)] })]); // id do tamanho de verdade
+});
+test('ataque: jogo com número ou data absurda', async () => {
+  const { g, p } = await grupo(), com = x => comDados(g, { evs: [...g.dados.evs, { ...jogo('eabc_bia', 'bia'), ...x }] });
+  for (const x of [{ rep: false, date: '' }, { rep: false, date: 'abc' }, { dow: 99 }, { dow: -1 }, { t: '99:99' }, { prazo: 1e15 }, { val: -50 }, { mval: 1e12 }, { vagas: -1 }, { min: -1 }])
+    await nega('bia', [p, com(x)]);
+  await pode('bia', [p, com({ rep: true, date: '', vagas: 99, min: 60, prazo: 24, pay: 'mensal', val: 12.5, mval: 60, pix: 'a@b.c', pixn: 'Bia', pixc: 'Fortaleza' })]);
+});
+test('ataque: furar a fila de vagas e apagar a própria falta', async () => {
+  const { g, p } = await grupo(), k = `${p}/presencas/e1@${HOJE}`, agora = Date.now(), o = { 1: { s: 'vai', at: agora - 9e6 } };
+  await nega('bia', [k, { r: { 2: { s: 'vai', at: 1 } } }]);
+  await nega('bia', [k, { r: { 2: { s: 'vai' } } }]);
+  await nega('bia', [k, { r: { 2: { s: 'vai', at: agora - 3600e3 } } }]);
+  await pode('bia', [k, { r: { 2: { s: 'vai', at: agora } } }]);
+  const velho = { s: 'vai', at: agora - 8e6 };
+  await pode('owner', [k, { r: { ...o, 2: velho } }]);
+  await nega('bia', [k, { r: { ...o, 2: { ...velho, at: velho.at - 1 } } }]);
+  await pode('bia', [k, { r: { ...o, 2: { ...velho, pg: 1 } } }]); // "Já paguei" não perde o lugar na fila
+  await pode('bia', [k, { r: { ...o, 2: { s: 'nao', at: agora, late: true } } }]);
+  await nega('bia', [k, { r: { ...o, 2: { s: 'vai', at: agora } } }]); // tirar a desistência
+  await pode('bia', [k, { r: { ...o, 2: { s: 'vai', at: agora, late: true } } }]);
+  const falta = { ...velho, nf: 1 };
+  await pode('owner', [k, { r: { ...o, 2: falta } }]);
+  await nega('bia', [k, { r: { ...o, 2: velho } }]);
+  await nega('bia', [k, { r: o }]);
+  const sai = semEu(g, 'bia', { ...semJogador(g, 1), excluidos: ['bia'] });
+  await nega('bia', [p, semEu(g, 'bia')], [k, { r: o }]); // sair podendo voltar
+  await pode('org', [k, { r: { ...o, 2: velho } }]); // quem organiza tira
+  // excluir a conta: apaga também as faltas, muitas de uma vez
+  const ks = Array.from({ length: 60 }, (_, i) => `${p}/presencas/e1@${dia(-7 * i)}`);
+  await pode('owner', ...ks.map(x => [x, { r: { ...o, 2: falta } }]));
+  await pode('bia', [p, sai], ...ks.map(x => [x, { r: o }]));
+});
+test('ataque: presença de jogo inventado ou de data impossível', async () => {
+  const { p } = await grupo(), r = { 2: { s: 'nao', at: 1 } };
+  for (const o of ['lixo', 'e1@2020-01-01', `e1@${dia(900)}`, 'e1@2026-99-99', `${'x'.repeat(300)}@${HOJE}`]) await nega('bia', [`${p}/presencas/${o}`, { r }]);
+  await nega('novo', [`${p}/presencas/e1@${HOJE}`, { r: {} }]);
+  await pode('bia', [`${p}/presencas/e1@${dia(300)}`, { r }]);
+});
+test('ataque: quem marca o placar não inventa pontos nem repete partida', async () => {
+  const { dias } = await grupo(), d = `${dias}/${HOJE}`, P1 = partida(1), L1 = lance(1);
+  for (const x of [{ v: 1e9 }, { v: -1 }, { k: 'v' }, { k: 'n' }, { sc: 5 }]) await nega('anon-ze', [d, { ev: [lance(1, x)], h: [] }]);
+  for (const x of [{ sa: -1 }, { sb: 1e9 }]) await nega('anon-ze', [d, { ev: [], h: [partida(1, x)] }]);
+  await pode('owner', [d, { ev: [L1], h: [P1] }]);
+  await nega('anon-ze', [d, { ev: [L1], h: [P1, P1] }]);
+  await nega('anon-ze', [d, { ev: [L1, L1], h: [P1] }]);
+  await pode('anon-ze', [d, { ev: [L1, lance(2, { sp: 'basquete', k: 'pts', v: 3 })], h: [P1] }]);
+});
+test('ataque: tetos de quantidade', async () => {
+  const { g, p, dias } = await grupo(), mk = (q, f) => Array.from({ length: q }, (_, i) => f(i));
+  const J = comDados(g, { evs: mk(200, i => jogo('z' + i)) }), novo = jogo('eabc_bia', 'bia');
+  await pode('owner', [p, J]);
+  await nega('bia', [p, comDados(J, { evs: [...J.dados.evs, novo] })]);
+  await pode('org', [p, comDados(J, { evs: [...J.dados.evs, novo] })]);
+  const M = { ...g, membros: [...g.membros, ...mk(296, i => 'm' + i)] };
+  await pode('owner', [p, M]);
+  await nega('eu', [p, entraNo(M, 'eu')]);
+  const d = `${dias}/${HOJE}`, h = mk(200, i => partida(i + 1));
+  await pode('owner', [p, g], [d, { ev: [], h }]);
+  await nega('anon-ze', [d, { ev: [], h: [partida(999), ...h] }]);
+});
+test('ataque: convite só leva o id e o nome do grupo', async () => {
+  const { gid, g } = await grupo(), c = `convites/${g.convite}`;
+  await nega('org', [c, { gid, nome: GRANDE }]);
+  await nega('org', [c, { gid, nome: 'Vôlei', lixo: 1 }]);
+  await pode('org', [c, { gid, nome: 'x'.repeat(40) }]);
 });

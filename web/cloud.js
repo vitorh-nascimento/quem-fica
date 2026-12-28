@@ -331,19 +331,22 @@ async function boot() {
     const uid = C.user.uid, gref = doc(db, 'grupos', gid), g = await leGrupo(gid); if (!g) return;
     const pid = ((g.perfis || {})[uid] || {}).pid;
     for (const e of (g.dados || {}).evs || []) if (e.by === uid && (e.pix || e.pixn || e.pixc)) await gravaEv(gid, e.id, { ...e, pix: '', pixn: '', pixc: '' });
+    let faltas = [];
     if (pid != null) {
-      const q = await F.getDocsFromServer(collection(gref, 'presencas'));
-      await emLotes(q.docs.filter(d => (d.data().r || {})[pid]), (b, ref) => b.update(ref, { [`r.${pid}`]: deleteField() }));
+      const minhas = (await F.getDocsFromServer(collection(gref, 'presencas'))).docs.filter(d => (d.data().r || {})[pid]), falta = d => { const r = d.data().r[pid]; return r.nf || r.late; };
+      await emLotes(minhas.filter(d => !falta(d)), (b, ref) => b.update(ref, { [`r.${pid}`]: deleteField() }));
+      faltas = minhas.filter(falta); // com falta: as regras só deixam apagar no mesmo envio da saída
     }
     await runTransaction(db, async t => {
       const g = (await t.get(gref)).data(), adm = g.admins.includes(uid), ps = (g.dados || {}).players || [], i = pid == null ? -1 : ps.findIndex(p => p.id === pid);
       t.update(gref, {
-        membros: arrayRemove(uid), [`perfis.${uid}`]: deleteField(),
+        membros: arrayRemove(uid), [`perfis.${uid}`]: deleteField(), excluidos: arrayUnion(uid), // excluidos: esta conta não entra mais neste grupo
         ...(i >= 0 ? { 'dados.players': ps.filter((p, j) => j !== i), jogadorPos: i } : {}), // jogadorPos: ver tiraMeuNome() nas regras
         ...(adm ? { admins: [...new Set([...g.admins.filter(a => a !== uid), ...(herdeiro ? [herdeiro] : [])])] } : {}),
         ...(adm && g.marcador === uid ? { marcador: null } : {}),
         ...(herdeiro ? { dono: herdeiro } : {}),
       });
+      faltas.forEach(d => t.update(d.ref, { [`r.${pid}`]: deleteField() }));
     });
   }
   /* primeiro tira todo mundo e desativa o convite, pra ninguém gravar nada novo no meio; o grupo é o último, porque sem ele as regras não deixam apagar o resto */

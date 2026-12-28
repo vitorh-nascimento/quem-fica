@@ -63,6 +63,11 @@ Sobe o emulador do Firestore, tenta os ataques conhecidos e o uso normal, e desl
 Limites que as regras impõem:
 - Quem marca o placar só grava o dia de hoje (com folga até a manhã seguinte), um lance ou partida por vez (também para desfazer ou corrigir), e não apaga partida terminada.
 - Cada um escolhe quem é na lista uma vez, e só um nome livre. Trocar é com o organizador. Em grupo com mais de 50 pessoas, só o organizador liga a conta a um nome que já está na lista.
+- Visitante não escolhe nome da lista: entra com o próprio.
+- Quem exclui a conta fica em `excluidos` no grupo e não volta com ela. Sem isso, dava pra apagar os nomes sem conta entrando e saindo. Com várias contas Google ainda dá pra apagar um nome livre por conta: se acontecer, troque o convite.
+- O id do jogo criado por membro termina com `_` e o código da conta (`e<base36>_<uid>`). Um id repetido deixava apagar as presenças do jogo de outra pessoa.
+- Resposta "vou" precisa da hora de agora (folga de 15 minutos). Quem responde sem internet e só volta depois disso precisa tocar em **Vou** de novo. A falta só quem organiza tira.
+- Tetos: 200 jogos, 300 jogadores e 300 pessoas por grupo; 2.000 lances e 200 partidas por dia; placar até 999; lance de 1 a 3 pontos. O teto de jogos, jogadores, lances e partidas não vale pra quem organiza.
 - Tirar alguém do grupo troca o link de convite.
 - Quem sai do grupo pode tirar junto só o próprio nome da lista. O dono só passa o grupo saindo dele, pra alguém do grupo com conta Google que não entrou só pra um jogo (é o que o **Excluir minha conta** usa).
 - Convite trocado fica desativado, sem o nome do grupo. O código não é apagado nem volta a valer, em nenhum grupo.
