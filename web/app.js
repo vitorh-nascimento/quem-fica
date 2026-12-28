@@ -583,7 +583,8 @@ function vGate(){
   return hero('');
 }
 const takenPids=()=>new Set(Object.entries(QF().group.perfis).filter(([u,p])=>u!==QF().user.uid&&p&&p.pid).map(([u,p])=>p.pid));
-const freePlayers=()=>{const t=takenPids();return S.players.filter(p=>!isV(p)&&!t.has(p.id)).sort(byName)};
+/* visitante não assume nome da lista (as regras não deixam): entra com o próprio */
+const freePlayers=()=>{if(visitor())return[];const t=takenPids();return S.players.filter(p=>!isV(p)&&!t.has(p.id)).sort(byName)};
 /* quem só joga entra na lista com o nome do Google, sem precisar de quem organiza */
 function joinList(){
   QF().addMe(...(visitor()?[{v:true,vev:QF().myGame()||'',d:today()}]:[])).then(()=>{S.toast='Pronto, você está na lista de jogadores. Quer um apelido? Aba Grupo › Ajustes.';render()})
@@ -1541,7 +1542,8 @@ document.addEventListener('submit',ev=>{
       return;
     }
     if(member()){ // quem só joga também cria jogo: entra no fim da lista do grupo
-      e.by=QF().user.uid;ev.target.querySelector('[type=submit]').disabled=true;
+      // o id leva a conta de quem criou (as regras exigem), em base 36 pra caber em 40 letras
+      e.by=QF().user.uid;e.id=`e${Date.now().toString(36)}_${e.by}`;ev.target.querySelector('[type=submit]').disabled=true;
       QF().addEvent(e).then(()=>{closeSheet();S.tab='agenda';S.evOpen=e.id;S.step='presenca';S.toast='Jogo criado. Mande o convite pra galera.';render()})
         .catch(err=>{console.error(err);closeSheet();S.toast='Não deu pra criar o jogo. Confira a internet e tente de novo.';render()});
       return;
@@ -1591,14 +1593,18 @@ function start(){
 function limpa(){
   const num=v=>+v||0,hora=t=>typeof t==='string'&&/^\d{2}:\d{2}$/.test(t)?t:'',ids=l=>Array.isArray(l)?l.filter(Number.isInteger):[];
   const c=S.clk||{},st=S.st||{};
+  const padrao=(o,d)=>{o=o&&typeof o==='object'?o:{};return Object.fromEntries(Object.keys(SP).map(k=>[k,Math.max(0,k in o?num(o[k]):d(k))]))};
+  S.players=S.players.filter(p=>p&&Number.isInteger(p.id));S.players.forEach(p=>{p.furos=num(p.furos)});
+  S.per=Math.min(11,Math.max(1,num(S.per)));S.tgt=padrao(S.tgt,k=>SP[k].tgt);S.dur=padrao(S.dur,()=>0);
   S.m=num(S.m);S.st={a:num(st.a),b:num(st.b)};S.clk={left:num(c.left),run:!!c.run,at:num(c.at)};
   ['A','B','Q','fora'].forEach(k=>S[k]=ids(S[k]));if(!S.md||typeof S.md!=='object')S.md={};
   if(!S.saiu||!S.saiu.m||typeof S.saiu.m!=='object')S.saiu={d:'',m:{},p:null};
   // versão antiga do app não conhece esta lista: não limpa quando vira o dia nem quando a pessoa volta
   S.fora=S.saiu.d===today()?S.fora.filter(id=>!(S.present||[]).includes(id)):[];
+  if(S.h)S.h=S.h.filter(h=>h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)&&(h.w==='a'||h.w==='b'));
   (S.h||[]).forEach(h=>{h.a=ids(h.a);h.b=ids(h.b);['m','sa','sb'].forEach(k=>{if(k in h)h[k]=num(h[k])});if('t' in h)h.t=hora(h.t)});
   (S.ev||[]).forEach(e=>{e.v=num(e.v);if(e.side!=='a'&&e.side!=='b')e.side=null;if(!Number.isInteger(e.pid))e.pid=null;e.t=hora(e.t)});
-  S.evs.forEach(e=>{e.id=String(e.id).replace(/[^\w-]/g,'');['vagas','min'].forEach(k=>e[k]=num(e[k]));['t','f'].forEach(k=>e[k]=hora(e[k])||'00:00')});
+  S.evs.forEach(e=>{e.id=String(e.id).replace(/[^\w-]/g,'');['vagas','min'].forEach(k=>e[k]=num(e[k]));e.dow=DOW[e.dow]?+e.dow:0;['t','f'].forEach(k=>e[k]=hora(e[k])||'00:00')});
   [S.evs,S.h||[],S.ev||[]].forEach(l=>l.forEach(x=>{if(!Object.hasOwn(SP,x.sp))x.sp='volei'}));
 }
 function migrate(){

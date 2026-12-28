@@ -411,6 +411,34 @@ test('segurança: texto gravado por quem marca o placar não roda na tela de nin
   }
 });
 
+test('segurança: cadastro, regras do jogo e partidas adulterados não viram HTML nem travam a tela', async ({ page }) => {
+  const d = '2026-12-10', h = { m: 1, sp: 'volei', a: [1], b: [2], sa: 25, sb: 20, w: 'a', d, t: '09:30' };
+  const dados = { ...DADOS, players: [{ ...jog(1, 'Org'), furos: RUIM('furos') }, jog(2, 'Bia'), jog(RUIM('id'), 'Falso')],
+    evs: [...DADOS.evs, { ...jogo('emau', 'Jogo ruim', 4, 'u-x'), dow: RUIM('dow') }], per: RUIM('per'), tgt: { volei: RUIM('tgt') }, dur: { volei: RUIM('dur') } };
+  await abre(page, true, dados, `C.dias=${JSON.stringify({ [d]: { ev: [], h: [h, { ...h, m: 2, w: RUIM('w') }, { ...h, m: 3, d: RUIM('d') }] } })};`);
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  for (const passo of ['times', 'ranking', 'regras', 'presenca']) { await page.locator(`.steps [data-act="step:${passo}"]`).click(); await rodou(page); }
+  await page.locator('[data-act="tab:galera"]').click();
+  for (const aba of ['pessoas', 'ranking', 'partidas']) { await page.locator(`[data-act="grpseg:${aba}"]`).click(); await rodou(page); }
+  await expect(page.locator('.partidas li')).toHaveCount(1);
+});
+
+test('membro: jogo novo leva a conta no id, do tamanho que as regras aceitam', async ({ page }) => {
+  await abre(page);
+  await page.getByRole('button', { name: '+ Novo jogo' }).click();
+  await page.locator('#ef-n').fill('Racha extra');
+  await sheet(page).getByRole('button', { name: 'Criar jogo' }).click();
+  await expect.poll(async () => (await calls(page, 'addEvent')).length).toBe(1);
+  const [c] = await calls(page, 'addEvent');
+  expect(c[1].id).toMatch(/^e[a-z0-9]{8,9}_u-eu$/);
+});
+
+test('visitante: não vê os nomes livres da lista, entra com o próprio', async ({ page }) => {
+  await abre(page, false, { ...DADOS, evs: [DADOS.evs[0]], players: [...DADOS.players, jog(3, 'Livre')] }, `C.isVisitor=()=>true;C.myGame=()=>'emeu';C.myPid=()=>null;C.group.perfis['u-eu']={nome:'Bia',pid:null,visitante:true};`);
+  await expect.poll(async () => (await calls(page, 'addMe')).length).toBe(1);
+  await expect(page.locator('[data-act^="pickpid:"]')).toHaveCount(0);
+});
+
 test('segurança: jogo criado por membro e nome de grupo não rodam código', async ({ page }) => {
   const mau = { ...jogo('e9' + RUIM('ev.id'), 'Racha', 4, 'u-eu'), min: RUIM('ev.min'), vagas: RUIM('ev.vagas'), t: RUIM('ev.t'), f: RUIM('ev.f') };
   await abre(page, false, { ...DADOS, evs: [mau] });
