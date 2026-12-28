@@ -37,7 +37,7 @@ let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let S,pending=null,grpSeg='pessoas',grpSp='volei';
 
-function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],fora:[],saiu:{d:'',m:{}},md:{},pairs:[],mix:false,house:{},live:null,step:'presenca',tab:'agenda',toast:'',nid:1,eid:1,dia:today()});return s}
+function emptyState(){const s=sample();Object.assign(s,{pres:{},players:[],present:[],A:[],B:[],Q:[],st:{a:0,b:0},m:1,ev:[],h:[],evs:[],fora:[],saiu:{d:'',m:{},p:null},md:{},pairs:[],mix:false,house:{},live:null,step:'presenca',tab:'agenda',toast:'',nid:1,eid:1,dia:today()});return s}
 /* exemplo inventado, só pra quem tocar em "Carregar exemplo"; o primeiro uso começa vazio */
 function exemplo(){
   const s=emptyState();delete s.pres;
@@ -335,17 +335,18 @@ const quadra=()=>JSON.stringify([S.A,S.B,S.Q]);
 function planoVale(){
   if(plan.m!==S.m){plan=null;closeSheet();S.toast='Essa partida já foi encerrada em outro celular.';render();return false}
   if(plan.base===quadra())return true;
-  const{w,sa,sb,u,rodizio,saem}=plan;
-  plan=Object.assign(makePlan(w,saem.filter(x=>S.present.includes(x))),{sa,sb,u,rodizio});openFinish(plan);
+  const{w,sa,sb,u,rodizio,saem,hoje}=plan,ta=x=>S.present.includes(x);
+  plan=Object.assign(makePlan(w,saem.filter(ta),hoje.filter(ta)),{sa,sb,u,rodizio});openFinish(plan);
   sheet.querySelector('h3').insertAdjacentHTML('afterend','<p role="status"><b>Os times mudaram em outro celular. Confira de novo.</b></p>');return false;
 }
-/* saem: quem para de jogar depois desta partida. A partida é salva com eles; a próxima já é montada sem eles.
+/* saem: quem fica fora da próxima partida. A que acabou é salva com eles; a próxima é montada sem eles.
+   Descansar 1 partida é ir pro fim da fila sem poder ser chamado agora. hoje: quem deles parou pelo resto do dia.
    A ordem da fila e a conta de descanso dos outros não mudam. */
-function makePlan(w,saem=[]){
+function makePlan(w,saem=[],hoje=[]){
   const fica=x=>!saem.includes(x),l=w==='a'?'b':'a',N=S.per,T={a:S.A.filter(fica),b:S.B.filter(fica)},st={...S.st};st[w]++;st[l]=0;
   let wait=S.Q.filter(fica);const losers=T[l],winners=T[w],vaga=(w==='a'?S.A:S.B).length-winners.length;
   const pick=n=>{const got=S.rule==='sorteio'?porDescanso(wait,true).slice(0,n):wait.slice(0,n);wait=wait.filter(x=>!got.includes(x));return got};
-  const p={w,l,saem,m:S.m,base:quadra(),sa:sc('a'),sb:sc('b'),streak:st[w],both:false,out:[],inn:[],back:[],sub:[]};
+  const p={w,l,saem,hoje,m:S.m,base:quadra(),sa:sc('a'),sb:sc('b'),streak:st[w],both:false,out:[],inn:[],back:[],sub:[]};
   if(!wait.length){ // ninguém esperando: não há rodízio
     Object.assign(p,{noq:true,A:T.a,B:T.b,Q:[],st,msg:`${SIDE[w]} venceu. Mesmos times na próxima.`});
   }else if(S.max>0&&st[w]>=S.max){
@@ -368,31 +369,43 @@ function makePlan(w,saem=[]){
   if(saem.length&&Math.abs(p.A.length-p.B.length)>1){
     const q=[...p.A,...p.B];[p.A,p.B]=balance(q,Math.ceil(q.length/2),S.A,true);p.refeito=true;p.st={a:0,b:0};p.msg='Times divididos de novo com quem ficou.';
   }
+  p.Q=[...p.Q,...saem.filter(x=>!hoje.includes(x))];
   return p;
 }
-/* tira do jogo de hoje quem parou. Não é falta: a confirmação continua. */
-function paraHoje(ids){
-  if(S.saiu.d!==today())S.saiu={d:today(),m:{}};
+/* anota em que partida cada um saiu (ver serie()) */
+function marcaSaida(ids){
+  if(member())return; // quem só marca o placar não pode gravar este campo
+  if(S.saiu.d!==today())S.saiu={d:today(),m:{},p:null};
   ids.forEach(id=>S.saiu.m[id]=S.m);
-  S.present=S.present.filter(x=>!ids.includes(x));S.fora=[...S.fora.filter(x=>!ids.includes(x)),...ids];
 }
-/* para no meio da partida: a vaga em quadra é de quem entraria pela regra (1º da fila ou sorteio). Devolve [quem saiu, quem entrou] */
-function sai(ids){
+/* tira do jogo de hoje quem parou. Não é falta: a confirmação continua. */
+function paraHoje(ids){S.present=S.present.filter(x=>!ids.includes(x));S.fora=[...S.fora.filter(x=>!ids.includes(x)),...ids]}
+/* quem já estava esperando e pediu pra descansar: não entra na próxima, que é montada quando esta partida acabar */
+const descansam=()=>{const p=S.saiu.p;return S.saiu.d===today()&&p&&p.m===S.m&&Array.isArray(p.ids)?p.ids.filter(x=>S.present.includes(x)):[]};
+/* sai no meio da partida: a vaga em quadra é de quem entraria pela regra (1º da fila ou sorteio). Quem só descansa vai pro fim da fila.
+   Devolve [quem saiu, quem entrou] */
+function sai(ids,hoje){
   const trocas=[];S.Q=S.Q.filter(x=>!ids.includes(x));
   ['A','B'].forEach(k=>{S[k]=S[k].flatMap(id=>{
     if(!ids.includes(id))return[id];
     const x=S.rule==='sorteio'?porDescanso(S.Q,true)[0]:S.Q[0];trocas.push([id,x,k]);
     if(!x)return[];
     S.Q=S.Q.filter(q=>q!==x);return[x]})});
-  paraHoje(ids);return trocas;
+  marcaSaida(ids);paraHoje(hoje);S.Q.push(...ids.filter(x=>!hoje.includes(x)));return trocas;
 }
-const saiuTxt=(ids,trocas)=>`${ids.map(nm).join(', ')} ${ids.length>1?'pararam':'parou'} por hoje. Não conta falta.`+trocas.map(([,x,k])=>x?` ${nm(x)} entrou no ${SIDE[k.toLowerCase()]}.`:` O ${SIDE[k.toLowerCase()]} ficou com um a menos: não tem ninguém na fila.`).join('');
-/* entre uma partida e outra: tira quem parou e, se um time ficou com 2 a menos (ou mais), divide de novo. Devolve o aviso */
-function saiEntre(ids){
+function saiuTxt(ids,hoje){
+  const um=ids.filter(x=>!hoje.includes(x)),l=[];
+  if(um.length)l.push(`${um.map(nm).join(', ')} ${um.length>1?'descansam':'descansa'} 1 partida e ${um.length>1?'voltam':'volta'} pra fila.`);
+  if(hoje.length)l.push(`${hoje.map(nm).join(', ')} ${hoje.length>1?'pararam':'parou'} por hoje. Não conta falta.`);
+  return l.join(' ');
+}
+const trocaTxt=l=>l.map(([,x,k])=>x?` ${nm(x)} entrou no ${SIDE[k.toLowerCase()]}.`:` O ${SIDE[k.toLowerCase()]} ficou com um a menos: não tem ninguém na fila.`).join('');
+/* entre uma partida e outra: tira quem pediu e, se um time ficou com 2 a menos (ou mais), divide de novo. Devolve o aviso */
+function saiEntre(ids,hoje){
   if(!ids.length)return'';
-  let t=' '+saiuTxt(ids,sai(ids));
-  if(Math.abs(S.A.length-S.B.length)>1){const q=[...S.A,...S.B];[S.A,S.B]=balance(q,Math.ceil(q.length/2),S.A);S.st={a:0,b:0};t=` ${ids.map(nm).join(', ')} ${ids.length>1?'pararam':'parou'} por hoje. Não conta falta. Times divididos de novo com quem ficou.`}
-  return t;
+  let t=trocaTxt(sai(ids,hoje));
+  if(Math.abs(S.A.length-S.B.length)>1){const q=[...S.A,...S.B];[S.A,S.B]=balance(q,Math.ceil(q.length/2),S.A);S.st={a:0,b:0};t=' Times divididos de novo com quem ficou.'}
+  return' '+saiuTxt(ids,hoje)+t;
 }
 /* melhor de 3: um time precisa vencer 2 jogos. Liga em Regras, por esporte */
 const md3=()=>S.md[S.sp]===3;
@@ -411,9 +424,9 @@ const mesma=(x,y)=>x.d===y.d&&x.m===y.m&&x.sp===y.sp&&x.w===y.w&&(x.sa||0)===(y.
 const saveMatch=p=>{const h={m:S.m,sp:S.sp,a:[...S.A],b:[...S.B],sa:p.sa,sb:p.sb,w:p.w,q:[...S.Q],d:today(),t:hm(),...(p.u?{u:p.u}:{}),...doJogo()};if(!S.h.some(x=>mesma(x,h)))S.h.unshift(h)};
 function applyPlan(p){
   saveMatch(p);
-  S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;if(p.saem.length)paraHoje(p.saem);newMatch();gesto('nova');
+  S.A=p.A;S.B=p.B;S.Q=p.Q;S.st=p.st;S.toast=p.msg;if(p.saem.length){marcaSaida(p.saem);paraHoje(p.hoje);S.toast+=' '+saiuTxt(p.saem,p.hoje)}newMatch();gesto('nova');
 }
-function finish(w){plan=makePlan(w);openFinish(plan);gesto('fim')}
+function finish(w){plan=makePlan(w,descansam());openFinish(plan);gesto('fim')}
 /* fechou o "Quem fez?": se esse ponto decidiu a partida, já mostra o fim. Nada é salvo antes do toque */
 function fechaQuem(){const era=pending!==null;closeSheet();if(!era)return;save();render();const w=winner();if(w&&canScore())finish(w)}
 function addScore(side,v){
@@ -424,7 +437,8 @@ function addStat(pid,k,v){
   const side=sideOf(pid),isSc=k===scoreK()&&side;
   S.ev.push({id:S.eid++,m:S.m,sp:S.sp,d:today(),side,k,v,sc:isSc?1:0,pid,t:hm(),...doJogo()});
   save();closeSheet();render();
-  const w=isSc&&winner();if(w)finish(w);else if(isSc)gesto('ponto',side);
+  if(isSc)gesto('autor',{id:pid,lado:side,n:P(pid).n,v,vira:true});
+  const w=isSc&&winner();if(w)finish(w);
 }
 function togglePres(id){
   const N=S.per;
@@ -492,7 +506,7 @@ function vJogo(){
   ${jogos.a||jogos.b||md3()?`<p class="serie"><b>${md3()?'Melhor de 3':'Jogos com estes times'}</b> ${serieTxt(jogos)}</p>`:''}
   ${w?`<div class="win"><b>${SIDE[w]} venceu ${Math.max(a,b)} × ${Math.min(a,b)}</b><button class="btn" data-act="fin:${w}">Confirmar resultado</button></div>`:
   `<div class="row"><button class="btn lime big-btn" data-act="finq">Terminar partida</button>${a||b?'<button class="btn big-btn" data-act="zplacar">Zerar placar</button>':''}</div>`}
-  <h2>Em quadra <small class="adm"><button class="btn sm" data-act="sair">Alguém vai sair?</button></small></h2>
+  <h2>Em quadra <small class="adm"><button class="btn sm" data-act="sair">Alguém vai descansar?</button></small></h2>
   <div class="court">${team('a')}${team('b')}</div>
   ${cur.length?`<h2>Lances <small><button class="btn sm" data-act="undo">Desfazer último</button></small></h2>
   <ul class="list feed">${cur.slice(-4).reverse().map(e=>`<li><span><span class="tag ${e.side||'q'}">${e.side?SIDE[e.side]:'—'}</span> ${esc(statN(e.k))}${e.v>1?' +'+e.v:''} · ${e.pid?nm(e.pid):'sem autor'}</span><span>${esc(e.t)}</span></li>`).join('')}</ul>`:''}`;
@@ -505,7 +519,7 @@ function vTimes(){
   ${cabe>=2&&cabe<N?`<div class="note adm"><span>${n} presentes: dá ${cabe}x${cabe}.</span><button class="btn sm lime" data-act="size:${cabe}">Jogar ${cabe}x${cabe}</button></div>`:''}
   <div class="teams">${teamCard('a')}${teamCard('b')}</div>
   <div class="row adm" style="margin-top:10px"><button class="btn dark" data-act="draw">Sortear times</button><button class="btn" data-act="mao">Montar na mão</button>${S.Q.length?'<button class="btn" data-act="fill">Completar com a fila</button>':''}</div>
-  ${n?'<button class="btn adm" style="width:100%;margin-top:8px" data-act="sair">Alguém vai sair?</button>':''}
+  ${n?'<button class="btn adm" style="width:100%;margin-top:8px" data-act="sair">Alguém vai descansar?</button>':''}
   ${foraBlock()}
   ${S.Q.length?`<h2>Fila <small>${S.Q.length} esperando</small></h2><ul class="list q">${S.Q.map((id,i)=>`<li class="${i<N?'next':''}"><b>${i+1}</b><span>${nm(id)}</span></li>`).join('')}</ul>`:''}
   ${today_.length?`<h2>Partidas de hoje <small>${today_.length}</small></h2>
@@ -629,7 +643,7 @@ function presBlock(){
   ${abs.length?`<ul class="list who">${abs.map(presRow).join('')}</ul>`:''}
   <button class="btn" style="width:100%;margin-top:8px" data-act="newp:1">+ Pessoa nova</button></details>
   <button class="btn" style="width:100%;margin-top:8px" data-act="guest">+ Convidado (não é do grupo)</button>
-  ${pres.length?'<button class="btn" style="width:100%;margin-top:8px" data-act="sair">Alguém vai sair?</button>':''}</div>${foraBlock()}`;
+  ${pres.length?'<button class="btn" style="width:100%;margin-top:8px" data-act="sair">Alguém vai descansar?</button>':''}</div>${foraBlock()}`;
 }
 /* pontos do ranking: vitória +3, dia que jogou +1, falta -2. Com jg, conta só aquele jogo */
 function pontos(jg){
@@ -941,8 +955,8 @@ function openDrawn(modo){
 }
 function openFinish(p){
   const res=placar(Math.max(p.sa,p.sb),Math.min(p.sa,p.sb),p.u),titulo=`${SIDE[p.w]} venceu${res?' '+res:''}`;
-  const larg='style="width:100%;margin-top:8px"',saem=p.saem.length?`<div class="rr"><b>${p.saem.length>1?'Param':'Para'} por hoje</b><span>${names(p.saem)}</span></div>`:'';
-  const quemSai=member()?'':`<button class="btn" ${larg} data-act="sair:fim">${p.saem.length?'Mudar quem vai sair':'Alguém vai sair?'}</button>`;
+  const larg='style="width:100%;margin-top:8px"',um=p.saem.filter(x=>!p.hoje.includes(x)),saem=(um.length?`<div class="rr"><b>${um.length>1?'Descansam':'Descansa'} 1 partida</b><span>${names(um)}</span></div>`:'')+(p.hoje.length?`<div class="rr"><b>${p.hoje.length>1?'Param':'Para'} por hoje</b><span>${names(p.hoje)}</span></div>`:'');
+  const quemSai=member()?'':`<button class="btn" ${larg} data-act="sair:fim">${p.saem.length?'Mudar quem vai descansar':'Alguém vai descansar?'}</button>`;
   const jogos=serieCom(p.w),fechou=md3()&&p.u!=='set'&&jogos[p.w]>1;
   if(md3()&&p.u!=='set'&&!fechou&&!p.rodizio)return openSheet('Fim do jogo',`<h3>${titulo}</h3><p>Melhor de 3: <b>${serieTxt(jogos)}</b>. Vence quem ganhar 2 jogos.</p>${saem?`<div class="rot2">${saem}</div>`:''}
   <button class="btn dark big-btn" style="width:100%" data-act="finde">Próximo jogo, mesmos times</button>${quemSai}
@@ -964,16 +978,16 @@ function openFinish(p){
   <button class="btn" ${larg} data-act="finde">Salvar e manter os mesmos times</button>
   ${p.both?'':`<button class="btn" ${larg} data-act="finok:mix">Sortear quem sai e os times</button><p class="explain" style="margin-top:6px">Vale pra todos, até quem ganhou. Sai quem está há mais jogos seguidos sem descansar.</p>`}`);
 }
-/* quem vai parar de jogar hoje. No fim da partida, só muda o plano; fora dali, sai na hora */
-let saem=[],noFim=false;
+/* quem vai descansar: {id: false = 1 partida, true = o resto do dia}. No fim da partida, só muda o plano; fora dali, sai na hora */
+let saem={},noFim=false;
+const saemIds=()=>Object.keys(saem).map(Number),saemHoje=()=>saemIds().filter(id=>saem[id]);
 function openSair(){
-  const el=sheet.firstElementChild,aberto=el&&el.getAttribute('aria-label')==='Quem vai sair';
-  const ids=[...S.A,...S.B,...S.Q],todos=[...ids,...S.present.filter(x=>!ids.includes(x))],n=saem.length;
-  const html=`<h3>Quem vai parar de jogar?</h3><p>Sai dos times, da fila e dos próximos sorteios de hoje. Não conta falta, e a ordem dos outros não muda.</p>
-  <ul class="list ci">${todos.map(id=>{const on=saem.includes(id);return`<li><button class="mk ${on?'nao':''}" data-act="saix:${id}" aria-pressed="${on}"><span>${nm(id)} ${where(id)}</span><em>${on?'Vai sair':''}</em></button></li>`}).join('')}</ul>
-  <p class="explain" style="margin:10px 0">${noFim?'A partida que acabou continua valendo pra quem sair.':S.A.length?'Quem está em quadra é trocado agora por alguém da fila. A partida fica no nome de quem terminar jogando.':'Se mudar de ideia, toque em Voltou.'}</p>
-  <div class="grid2"><button class="btn" data-act="${noFim?'sairvolta':'close'}">Voltar</button><button class="btn dark" data-act="sairok" ${n||noFim?'':'disabled'}>${n>1?`Tirar ${n} do jogo`:n?'Tirar do jogo':noFim?'Ninguém sai':'Tirar do jogo'}</button></div>`;
-  if(aberto){const y=el.scrollTop;el.innerHTML=html;el.scrollTop=y}else openSheet('Quem vai sair',html);
+  const el=sheet.firstElementChild,aberto=el&&el.getAttribute('aria-label')==='Quem vai descansar';
+  const ids=[...S.A,...S.B,...S.Q],todos=[...ids,...S.present.filter(x=>!ids.includes(x))],n=saemIds().length;
+  const html=`<h3>Quem vai descansar?</h3><p>Fica fora de 1 partida e volta sozinho pro fim da fila. Não conta falta.</p>
+  <ul class="list ci sair">${todos.map(id=>{const on=id in saem,dia=saem[id];return`<li><button class="mk ${on?'vai':''}" data-act="saix:${id}" aria-pressed="${on}"><span>${nm(id)} ${where(id)}</span><em>${on?'✓':''}</em></button>${on?`<span class="seg"><button class="${dia?'':'on'}" data-act="said:${id}:0" aria-pressed="${!dia}">1 partida</button><button class="${dia?'on':''}" data-act="said:${id}:1" aria-pressed="${!!dia}">Parou por hoje</button></span>`:''}</li>`}).join('')}</ul>
+  <div class="grid2 preso"><button class="btn" data-act="${noFim?'sairvolta':'close'}">Voltar</button><button class="btn dark" data-act="sairok" ${n||noFim||descansam().length?'':'disabled'}>Pronto</button></div>`;
+  if(aberto){const y=el.scrollTop;el.innerHTML=html;el.scrollTop=y}else openSheet('Quem vai descansar',html);
 }
 
 /* corrigir uma partida que já terminou: vencedor e placar */
@@ -1293,23 +1307,27 @@ document.addEventListener('click',ev=>{
     case'editp':openPlayer(+x);return;
     case'finok':closeSheet();if(plan){const mix=x==='mix';
       if(mix){ // todo mundo em quadra pode sair; quem estava esperando entra primeiro
-        const ordem=[...(S.rule==='fila'?S.Q:porDescanso(S.Q,true)),...porDescanso([...S.A,...S.B],true)].filter(id=>!plan.saem.includes(id));
-        [plan.A,plan.B]=mixTeams(ordem.slice(0,2*N),S.A,true);plan.Q=ordem.slice(2*N);plan.st={a:0,b:0};plan.msg='Times sorteados de novo.'}
+        const ordem=[...(S.rule==='fila'?S.Q:porDescanso(S.Q,true)),...porDescanso([...S.A,...S.B],true)].filter(id=>!plan.saem.includes(id));const pausa=plan.saem.filter(id=>!plan.hoje.includes(id));
+        [plan.A,plan.B]=mixTeams(ordem.slice(0,2*N),S.A,true);plan.Q=[...ordem.slice(2*N),...pausa];plan.st={a:0,b:0};plan.msg='Times sorteados de novo.'}
       applyPlan(plan);plan=null;if(mix){save();render();openDrawn('mix');gesto('sorteio',S.A.length+S.B.length);return}}break;
     case'remix':[S.A,S.B]=mixTeams([...S.A,...S.B],S.A);save();render();openDrawn('mix');gesto('sorteio',S.A.length+S.B.length);return;
-    case'finso':closeSheet();if(plan){const ids=plan.saem;saveMatch(plan);plan=null;S.st={a:0,b:0};newMatch();S.toast='Partida salva.'+(saiEntre(ids)||' Os times continuam como estão.')}break;
-    case'finde':closeSheet();if(plan){const ids=plan.saem,{w,l}=plan;
+    case'finso':closeSheet();if(plan){const{saem:ids,hoje}=plan;saveMatch(plan);plan=null;S.st={a:0,b:0};newMatch();S.toast='Partida salva.'+(saiEntre(ids,hoje)||' Os times continuam como estão.')}break;
+    case'finde':closeSheet();if(plan){const{saem:ids,hoje,w,l}=plan;
       // no meio da melhor de 3 a sequência espera o confronto acabar; fora dela, cada partida conta
       if(!(md3()&&plan.u!=='set'&&serieCom(w)[w]<2)){S.st[w]++;S.st[l]=0}
-      saveMatch(plan);plan=null;newMatch();gesto('nova');S.toast='Partida salva, placar zerado.'+(saiEntre(ids)||' Os times são os mesmos.')}break;
+      saveMatch(plan);plan=null;newMatch();gesto('nova');S.toast='Partida salva, placar zerado.'+(saiEntre(ids,hoje)||' Os times são os mesmos.')}break;
     case'finrod':if(plan){plan.rodizio=true;openFinish(plan)}return;
     case'zplacar':openConfirm('Zerar o placar?','Volta pra 0 × 0 com os mesmos times. Esta partida não é salva. Os pontos já anotados de cada pessoa continuam nas estatísticas. Pra guardar o resultado, use Terminar partida.','zplacarok','Zerar placar');return;
     case'zplacarok':closeSheet();newMatch();gesto('nova');S.toast='Placar zerado. Os times são os mesmos.';break;
-    case'sair':noFim=x==='fim'&&!!plan;saem=noFim?[...plan.saem]:[];openSair();return;
-    case'saix':saem=saem.includes(+x)?saem.filter(v=>v!==+x):[...saem,+x];openSair();return;
+    case'sair':noFim=x==='fim'&&!!plan;saem={};(noFim?plan.saem:descansam()).forEach(id=>saem[id]=noFim&&plan.hoje.includes(id));openSair();return;
+    case'saix':if(x in saem)delete saem[x];else saem[x]=false;openSair();return;
+    case'said':saem[x]=y==='1';openSair();return;
     case'sairvolta':if(plan)openFinish(plan);return;
-    case'sairok':{if(noFim&&plan){const{sa,sb,u,w,rodizio}=plan;plan=Object.assign(makePlan(w,saem),{sa,sb,u,rodizio});openFinish(plan);return}
-      closeSheet();const ids=saem.filter(id=>S.present.includes(id));saem=[];if(ids.length)S.toast=saiuTxt(ids,sai(ids));break}
+    case'sairok':{const ids=saemIds().filter(id=>S.present.includes(id)),hoje=saemHoje().filter(id=>ids.includes(id));
+      if(noFim&&plan){const{sa,sb,u,w,rodizio}=plan;plan=Object.assign(makePlan(w,ids,hoje),{sa,sb,u,rodizio});openFinish(plan);return}
+      closeSheet();saem={};
+      const espera=ids.filter(id=>S.Q.includes(id)&&!hoje.includes(id)),t=trocaTxt(sai(ids,hoje));
+      S.saiu.p={m:S.m,ids:espera};S.toast=ids.length?saiuTxt(ids,hoje)+t:'';break}
     case'md':S.md[S.sp]=+x;break;
     case'evcopy':{const e=evById(x);try{navigator.clipboard.writeText(inviteTxt(e)).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
     case'evdelok':closeSheet();if(!member())presKeys(x).forEach(k=>{for(const pid in S.pres[k]){const p=S.players.find(p=>p.id===+pid);if(p&&temFalta(k,pid))p.furos=(p.furos||0)+1}});S.evs=S.evs.filter(e=>e.id!==x);if(S.live===x)S.live=null;evSync(x,null,presKeys(x));S.evOpen=null;break;
@@ -1356,7 +1374,7 @@ document.addEventListener('click',ev=>{
     case'evstart':{const e=evById(x);if(e){const r=presOf(e);ciOff=[...e.wait,...e.conf.filter(id=>r[id]&&r[id].nf)];openCheckin(e)}return}
     case'add':addScore(x,+y);return;
     case'minus':{const l=S.ev.filter(e=>e.m===S.m&&e.sc&&e.side===x).pop();if(l){S.ev=S.ev.filter(e=>e!==l);gesto('menos',x)}break}
-    case'who':{const e=S.ev.find(e=>e.id===pending);if(e)e.pid=+x;fechaQuem();return}
+    case'who':{const e=S.ev.find(e=>e.id===pending);if(e){e.pid=+x;gesto('autor',{id:e.pid,lado:e.side,n:P(e.pid).n,v:e.v})}fechaQuem();return}
     case'close':if(pending!==null){fechaQuem();return}closeSheet();break;
     case'pl':openPl(+x);return;
     case'st':addStat(+x,y,+z);return;
@@ -1368,7 +1386,7 @@ document.addEventListener('click',ev=>{
     case'su':draft={u:x==='set'?'set':'',a:0,b:0,w:null};openScore();return;
     case'fw':if(!draft)return;draft.w=x; // escolheu o vencedor: se o placar diz o contrário, troca os números
       if(draft.a!==draft.b&&(draft.a>draft.b?'a':'b')!==x){[draft.a,draft.b]=[draft.b,draft.a];$('sc-a').value=draft.a;$('sc-b').value=draft.b}scoreLabel();return;
-    case'fok':{const{a,b,u,w}=draft||{};if(!w||a===b&&a>0)return;plan=makePlan(w);Object.assign(plan,{sa:a,sb:b,u});openFinish(plan);gesto('fim');return}
+    case'fok':{const{a,b,u,w}=draft||{};if(!w||a===b&&a>0)return;plan=makePlan(w,descansam());Object.assign(plan,{sa:a,sb:b,u});openFinish(plan);gesto('fim');return}
     case'hed':{const h=S.h[+x];if(!h)return;if(member())return;hd={i:+x,w:h.w,a:h.sa||0,b:h.sb||0,u:h.u||'',t:h.t||''};openHist();return}
     case'hw':if(hd&&!member()){hd.w=x;if(hd.a!==hd.b&&(hd.a>hd.b?'a':'b')!==x)[hd.a,hd.b]=[hd.b,hd.a];openHist()}return;
     case'hst':if(hd&&!member())setHd(x,hd[x]+ +y);return;
@@ -1508,7 +1526,7 @@ function limpa(){
   const c=S.clk||{},st=S.st||{};
   S.m=num(S.m);S.st={a:num(st.a),b:num(st.b)};S.clk={left:num(c.left),run:!!c.run,at:num(c.at)};
   ['A','B','Q','fora'].forEach(k=>S[k]=ids(S[k]));if(!S.md||typeof S.md!=='object')S.md={};
-  if(!S.saiu||!S.saiu.m||typeof S.saiu.m!=='object')S.saiu={d:'',m:{}};
+  if(!S.saiu||!S.saiu.m||typeof S.saiu.m!=='object')S.saiu={d:'',m:{},p:null};
   // versão antiga do app não conhece esta lista: não limpa quando vira o dia nem quando a pessoa volta
   S.fora=S.saiu.d===today()?S.fora.filter(id=>!(S.present||[]).includes(id)):[];
   (S.h||[]).forEach(h=>{h.a=ids(h.a);h.b=ids(h.b);['m','sa','sb'].forEach(k=>{if(k in h)h[k]=num(h[k])});if('t' in h)h.t=hora(h.t)});

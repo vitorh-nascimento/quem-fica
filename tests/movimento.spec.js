@@ -36,7 +36,13 @@ test('ponto vira a plaquinha e faz som; trocar de aba não faz nada', async ({ p
   await act(page, 'add:a:1').click();
   const v = await viu(page);
   expect(v.sons).toBeGreaterThan(0);
-  expect(v.mexeu).toEqual(['big']);
+  expect(v.mexeu).toEqual(['side a', 'big']);
+  // quem fez o ponto: o nome sobe no lado do time e some sozinho
+  await page.locator('#sheet').getByRole('button', { name: 'Ana' }).click();
+  await expect(page.locator('.autor')).toHaveText('Ana +1');
+  await expect(page.locator('.autor')).toHaveCount(0);
+  await act(page, 'add:b:1').click(); await act(page, 'close').click();
+  await expect(page.locator('.autor')).toHaveCount(0); // não sei: sem nome
 });
 
 test('fim de partida, sorteio, moeda e chamada: cada um tem gesto e som', async ({ page }) => {
@@ -73,7 +79,7 @@ test('botão Som: desliga, continua desligado ao reabrir, e a animação segue',
   await page.reload(); await placar(page);
   await expect(page.getByRole('button', { name: 'Som: não' })).toBeVisible();
   await zera(page); await act(page, 'add:b:1').click();
-  expect(await viu(page)).toEqual({ sons: 0, mexeu: ['big'] });
+  expect(await viu(page)).toEqual({ sons: 0, mexeu: ['side b', 'big'] });
 });
 
 test('menos movimento no celular: nada anima, e o som continua', async ({ page }) => {
@@ -114,5 +120,5 @@ test('a tela redesenhada no meio da animação retoma de onde estava, sem repeti
     return { ...r, depois: MEXEU.length };
   });
   expect(v.em).toBeGreaterThan(40);
-  expect(v).toMatchObject({ vezes: 2, mais: 0, depois: 2 });
+  expect(v).toMatchObject({ vezes: 4, mais: 0, depois: 4 });
 });

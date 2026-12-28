@@ -435,11 +435,11 @@ test('membro marcando o placar: faz a melhor de 3 sem gravar campo de organizado
   await abre(page, false, dados, `C.group.marcador='u-eu';window.ENVIOS=[];C.push=S=>ENVIOS.push(JSON.parse(JSON.stringify(S)));`);
   await page.getByRole('button', { name: /Racha da Bia/ }).click();
   await page.locator('.steps [data-act="step:placar"]').click();
-  await expect(page.getByRole('button', { name: 'Alguém vai sair?' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Alguém vai descansar?' })).toHaveCount(0);
   await page.locator('[data-act="add:a:1"]').click();
   await sheet(page).locator('[data-act="who:1"]').click();
   await expect(sheet(page)).toContainText('Laranja 1 × 0 Azul');
-  await expect(sheet(page).getByRole('button', { name: 'Alguém vai sair?' })).toHaveCount(0);
+  await expect(sheet(page).getByRole('button', { name: 'Alguém vai descansar?' })).toHaveCount(0);
   await sheet(page).getByRole('button', { name: 'Próximo jogo, mesmos times' }).click();
   await expect(page.locator('.serie')).toContainText('Laranja 1 × 0 Azul');
   // as regras do banco só deixam quem marca mexer em A, B, Q, st, m e clk
@@ -467,6 +467,19 @@ test('fim da partida aberto e outro celular muda os times: confere de novo; se j
   await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
   await expect(page.locator('#view .note').first()).toContainText('já foi encerrada em outro celular');
   expect(await page.evaluate(() => ENVIOS.length)).toBe(n);
+});
+
+test('quem organiza pôs alguém pra descansar: quem só marca o placar encerra a partida sem gravar campo proibido', async ({ page }) => {
+  const saiu = { d: '2026-12-10', m: { 3: 1 }, p: { m: 1, ids: [3] } };
+  const core = { ...DADOS, players: [1, 2, 3, 4].map(i => jog(i, 'J' + i)), nid: 5, sp: 'volei', per: 1, rule: 'fila', max: 0, m: 1, eid: 1, tgt: { volei: 1 }, by2: { volei: false }, live: 'emeu', present: [1, 2, 3, 4], fora: [], saiu, A: [1], B: [2], Q: [3, 4], st: { a: 0, b: 0 }, clk: { left: 0, run: false, at: 0 } };
+  await abre(page, false, core, `C.group.marcador='u-eu';window.ENVIOS=[];C.push=S=>ENVIOS.push(JSON.parse(JSON.stringify(S)));`);
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await page.locator('.steps [data-act="step:placar"]').click();
+  await page.locator('[data-act="add:a:1"]').click(); await sheet(page).locator('[data-act="who:1"]').click();
+  await sheet(page).getByRole('button', { name: 'Confirmar rodízio' }).click();
+  const s = await page.evaluate(() => ENVIOS.at(-1));
+  expect([s.A, s.B, s.Q]).toEqual([[1], [4], [2, 3]]);
+  expect([s.saiu, s.fora, s.present]).toEqual([saiu, [], [1, 2, 3, 4]]);
 });
 
 test('sair do grupo: deixa também de ser organizador no banco', async ({ page }) => {
@@ -563,7 +576,7 @@ test('excluir conta: dono escolhe quem fica com o grupo antes de excluir', async
   await sheet(page).getByLabel('O que fazer com o grupo').selectOption({ label: 'Passar para Ana <b> (adm)' });
   await page.evaluate(() => localStorage.setItem('quemfica.visto.g9', '{}'));
   await sheet(page).getByRole('button', { name: 'Excluir de vez' }).click();
-  await expect(page.locator('#view .note')).toContainText('Pronto, sua conta foi excluída.');
+  await expect(page.locator('#view .note', { hasText: 'Pronto, sua conta foi excluída.' })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mandou')))).toEqual({ g2: 'u-ana' });
   expect(await page.evaluate(() => localStorage.getItem('quemfica.visto.g9'))).toBeNull(); // o que era do grupo sai do aparelho
 });

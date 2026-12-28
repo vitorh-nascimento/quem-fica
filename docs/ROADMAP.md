@@ -16,7 +16,7 @@
 - **v0.10:** rodízio justo e sortear quem sai junto com os times.
 - **v0.11:** sai quem está há mais jogos seguidos sem descansar, e o sorteio evita repetir parceiros do dia.
 - **v0.12:** grupo mais protegido, convite que muda ao tirar alguém, confirmar só com o nome ligado e testes automáticos no GitHub.
-- **v0.13:** parar de jogar sem virar falta, melhor de 3, zerar o placar, fim automático, animações, sons e guia de uso.
+- **v0.13:** descansar 1 partida sem virar falta, melhor de 3, zerar o placar, fim automático, animações, sons e guia de uso.
 
 ## Próximo
 

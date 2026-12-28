@@ -31,8 +31,12 @@ async function jogo(page, { A, B, Q = [], h = [], ...mais }) {
 }
 const ponto = async (page, lado) => { await act(page, `add:${lado}:1`).click(); await sheet(page).locator('[data-act^="who:"]').first().click(); };
 const vence = async (page, lado) => { await ponto(page, lado); await ponto(page, lado); };
-async function marcaSaida(page, ...ids) {
+async function descansa(page, ...ids) {
   for (const id of ids) await act(page, `saix:${id}`).click();
+  await act(page, 'sairok').click();
+}
+async function marcaSaida(page, ...ids) { // o resto do dia
+  for (const id of ids) { await act(page, `saix:${id}`).click(); await act(page, `said:${id}:1`).click(); }
   await act(page, 'sairok').click();
 }
 
@@ -249,4 +253,70 @@ test('versão antiga do app deixou a lista de quem parou suja: ontem não conta,
   await act(page, 'step:chamada').click();
   await expect(page.getByRole('button', { name: 'Gabi voltou a jogar' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Felipe voltou a jogar' })).toHaveCount(0);
+});
+
+test('descansar 1 partida: fica fora da próxima, vai pro fim da fila e volta sozinho', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5] });
+  await vence(page, 'a');
+  await sheet(page).getByRole('button', { name: 'Alguém vai descansar?' }).click();
+  await descansa(page, 1); // do time que venceu
+  await expect(sheet(page)).toContainText('Descansa 1 partida');
+  await act(page, 'finok').click();
+  let s = await state(page);
+  expect([s.fora, s.present]).toEqual([[], [1, 2, 3, 4, 5]]);
+  expect(s.Q).toEqual([1]);
+  expect([...s.A, ...s.B].sort()).toEqual([2, 3, 4, 5]);
+  await expect(page.locator('.note').first()).toContainText('Ana descansa 1 partida e volta pra fila.');
+  await vence(page, 'a');
+  await act(page, 'finok').click();
+  s = await state(page);
+  expect(s.B).toContain(1); // voltou sem ninguém mexer
+});
+
+for (const [fim, mais] of [
+  ['finok:mix', {}], ['finde', {}], ['finok', { max: 1 }], ['finok', { rule: 'sorteio' }], ['finmix', { Q: [] }], ['finso', { Q: [] }], ['finok', { Q: [] }],
+]) test(`quem descansa não entra na próxima e ninguém some: ${fim} ${JSON.stringify(mais)}`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const sai of [[1], [1, 5], [3, 4]]) {
+    await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6, 7], ...mais });
+    const antes = (await state(page)).present, ids = sai.filter(id => antes.includes(id));
+    await vence(page, 'a');
+    await act(page, 'sair:fim').click();
+    await descansa(page, ...ids);
+    await act(page, fim).click();
+    const s = await state(page);
+    expect([...s.A, ...s.B, ...s.Q].sort(), `descansam ${ids}`).toEqual([...antes].sort());
+    expect(s.Q.slice(-ids.length).sort(), `descansam ${ids}`).toEqual(ids);
+    expect(Math.abs(s.A.length - s.B.length), `descansam ${ids}`).toBeLessThan(2);
+    expect(s.present).toEqual(antes);
+  }
+});
+
+test('descansar no meio da partida: quem está na fila não entra na próxima; quem está em quadra troca agora', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6] });
+  await act(page, 'sair').click();
+  await descansa(page, 5);
+  await act(page, 'sair').click();
+  await expect(act(page, 'saix:5')).toHaveAttribute('aria-pressed', 'true'); // continua marcado
+  await act(page, 'sairok').click();
+  await vence(page, 'a');
+  await expect(sheet(page)).toContainText('Descansa 1 partida');
+  await act(page, 'finok').click();
+  let s = await state(page);
+  expect(s.B).toContain(6); expect(s.Q.at(-1)).toBe(5);
+  await act(page, 'sair').click();
+  await descansa(page, 1);
+  s = await state(page);
+  expect(s.A).not.toContain(1); expect(s.Q.at(-1)).toBe(1); expect(s.present).toContain(1);
+});
+
+test('um descansa 1 partida e o outro para por hoje, no mesmo toque', async ({ page }) => {
+  await jogo(page, { A: [1, 2], B: [3, 4], Q: [5, 6, 7] });
+  await vence(page, 'a');
+  await act(page, 'sair:fim').click();
+  await act(page, 'saix:3').click(); await act(page, 'saix:4').click(); await act(page, 'said:4:1').click();
+  await act(page, 'sairok').click();
+  await act(page, 'finok').click();
+  const s = await state(page);
+  expect([s.B, s.Q, s.fora]).toEqual([[5, 6], [7, 3], [4]]);
 });

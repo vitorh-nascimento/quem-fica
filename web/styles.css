@@ -323,6 +323,12 @@ body[data-sp=futevolei],.sp-futevolei{--sp:#0aa6b8;--spt:#fff;--sps:#d7f4f7}
 body.inv .board .side.a,body.inv .court .a,body.inv .teams .card.a{order:1}
 .lados{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 body.noscore [data-act="moeda"]{display:none}
+/* nome de quem fez o ponto, por cima do placar */
+.autor{position:fixed;z-index:6;pointer-events:none;padding:6px 14px;border-radius:12px;background:var(--lime);color:#10131a;font:700 30px/1.1 'Barlow Condensed',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preso{position:sticky;bottom:0;margin-top:6px;padding-top:8px;background:var(--app);box-shadow:0 24px 0 var(--app)}
+.lados .btn{padding-inline:10px}
+.sair li{flex-wrap:wrap}.sair .seg{width:100%;margin:6px 0 4px}.sair .seg button{flex:1}
+.sair .mk.vai{background:var(--lime);color:#10131a}
 /* moeda: duas faces; a que ganhou para virada pra cima (o giro fica em movimento.js) */
 .disco{width:84px;height:84px;margin:50px auto 14px;position:relative;transform-style:preserve-3d}
 .disco.b{transform:rotateX(180deg)}

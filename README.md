@@ -16,7 +16,7 @@ Roda no navegador de qualquer celular (iPhone e Android) e pode ser instalado na
 - **Tudo dentro do jogo:** presença, chamada, times, placar, ranking e regras. Dá pra editar o jogo ou cancelar só a semana.
 - **Times:** sorteio que respeita fixos, times mistos e duplas e evita repetir parceiros do dia, ou montagem na mão.
 - **Rodízio:** sai quem está há mais jogos seguidos sem descansar, e o app mostra o motivo.
-- **Parar no meio do dia:** quem quer sair deixa os sorteios sem contar falta e sem mudar a ordem da fila.
+- **Descansar:** quem pede fica fora de 1 partida e volta sozinho pro fim da fila, sem falta.
 - **Melhor de 3:** os times só trocam com 2 vitórias. Também dá pra repetir os times uma vez ou zerar o placar.
 - **Placar e ranking:** lances por pessoa, histórico de partidas e pontos por vitória, dia jogado e falta.
 - **Pix no jogo:** copia e cola com o valor certo. O dinheiro vai direto pra quem organiza, sem passar pelo app.

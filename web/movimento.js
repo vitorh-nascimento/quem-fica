@@ -36,6 +36,7 @@
   }
   const SOM = {
     ponto: s => { nota(s === 'a' ? 587 : 698, 0, 0.09, 0.16); nota(s === 'a' ? 784 : 932, 0.07, 0.16, 0.16); },
+    autor: x => { if (x.vira) SOM.ponto(x.lado); nota(1047, x.vira ? 0.2 : 0, 0.14, 0.12); },
     menos: () => nota(440, 0, 0.16, 0.12, 'triangle', 294),
     fim: () => { apito(0, 0.16); apito(0.24, 0.16); apito(0.48, 0.5); },
     nova: () => { nota(260, 0, 0.05, 0.14, 'square', 120); nota(260, 0.09, 0.05, 0.14, 'square', 120); },
@@ -59,7 +60,23 @@
   /* a plaquinha do placar vira, como na logo */
   const vira = (no, deCima = true, atraso = 0) => anima(no, { transform: [`perspective(400px) rotateX(${deCima ? '' : '-'}80deg)`, 'perspective(400px) rotateX(0)'], transformOrigin: [deCima ? 'top' : 'bottom', deCima ? 'top' : 'bottom'], opacity: [0.2, 1] }, 320, { delay: atraso });
   const MOVE = {
-    ponto: s => vira(document.querySelector(`.side.${s} .big`)),
+    // o lado acende e a plaquinha vira
+    ponto: s => {
+      anima(document.querySelector(`.side.${s}`), { filter: ['brightness(1.6)', 'brightness(1)'] }, 520);
+      vira(document.querySelector(`.side.${s} .big`));
+    },
+    // quem fez: o nome sobe pelo lado do time e o botão da pessoa pulsa
+    autor: x => {
+      if (x.vira) MOVE.ponto(x.lado);
+      anima(document.querySelector(`.pl[data-act="pl:${x.id}"]`), { transform: ['scale(1.08)', 'none'], boxShadow: ['0 0 0 4px #c8f43a', '0 0 0 0 #c8f43a00'] }, 900);
+      const lado = document.querySelector(`.side.${x.lado}`);
+      if (passou || calmo() || !lado || document.querySelector('#sheet.on')) return; // a folha de fim já está na frente
+      const b = lado.getBoundingClientRect(), n = document.createElement('b');
+      n.className = 'autor'; n.setAttribute('aria-hidden', 'true'); n.textContent = `${x.n} +${x.v}`;
+      n.style.cssText = `left:${b.left + b.width / 2}px;top:${b.top + b.height / 2}px;max-width:${b.width - 12}px`;
+      document.body.append(n);
+      n.animate({ transform: ['translate(-50%, 40px) scale(.7)', 'translate(-50%, -50%) scale(1.08)', 'translate(-50%, -50%)', 'translate(-50%, -50%)', 'translate(-50%, -90px)'], opacity: [0, 1, 1, 1, 0], offset: [0, 0.18, 0.28, 0.75, 1] }, { duration: 1300, easing: 'ease-out' }).onfinish = () => n.remove();
+    },
     menos: s => vira(document.querySelector(`.side.${s} .big`), false),
     nova: () => $$('.side .big').forEach((n, i) => vira(n, true, i * 90)),
     presenca: id => anima(document.querySelector(`.check.on[data-act="pres:${id}"]`), { transform: ['scale(.7)', 'scale(1.12)', 'none'] }, 260),
@@ -83,7 +100,7 @@
     queueMicrotask(() => { tocar(nome, x); ultimo = { nome, x, em: performance.now() }; passou = 0; MOVE[nome]?.(x); });
   };
   /* a nuvem confirma a gravação logo em seguida e a tela é redesenhada: retoma o que estava no meio */
-  const NA_TELA = ['ponto', 'menos', 'nova', 'presenca'];
+  const NA_TELA = ['ponto', 'menos', 'nova', 'presenca', 'autor'];
   window.QF_REFEZ = () => {
     if (!ultimo || !NA_TELA.includes(ultimo.nome)) return;
     passou = performance.now() - ultimo.em;
