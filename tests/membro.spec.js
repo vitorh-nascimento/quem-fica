@@ -629,3 +629,60 @@ test('política de privacidade: abre pelo app e leva à exclusão', async ({ pag
   await expect(page.locator('#excluir')).toHaveText('Excluir sua conta e seus dados');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+/* Luan (3) e Raul (4): convidados do Vôlei do Org, um deles só com presença de outra semana */
+const COM_CONVIDADOS = { ...DADOS, nid: 5, players: [...DADOS.players, { ...jog(3, 'Luan'), v: true, vev: 'eorg' }, { ...jog(4, 'Raul'), v: true, vev: 'eorg' }] };
+const PRESENCA_VELHA = `C.presencas['eorg@2026-12-05'] = { 3: { s: 'vai', at: 1, nf: 1 } };`;
+
+test('convidado: fora do "Sem resposta" e dá pra tirar em Grupo › Convidados', async ({ page }) => {
+  await abre(page, true, COM_CONVIDADOS, PRESENCA_VELHA);
+  await page.getByRole('button', { name: /Vôlei do Org/ }).click();
+  await expect(page.locator('#view')).toContainText('Sem resposta 1'); // só a Bia
+  await expect(page.locator('#view')).not.toContainText('Luan');
+  await page.getByRole('button', { name: '← Jogos' }).click();
+
+  await page.locator('[data-act="tab:galera"]').click();
+  const conv = page.locator('.convs');
+  await expect(conv.locator('li', { hasText: 'Luan' })).toContainText('Vôlei do Org · 1 falta');
+  await expect(page).toHaveScreenshot('convidados.png');
+  await conv.getByRole('button', { name: 'Tirar Luan' }).click();
+  await expect(sheet(page)).toContainText('Não dá pra desfazer');
+  await sheet(page).getByRole('button', { name: 'Tirar', exact: true }).click();
+  await expect(conv.locator('li')).toHaveCount(1);
+  expect(await calls(page, 'pres')).toEqual([['pres', 'eorg@2026-12-05', 3, null]]);
+});
+
+test('convidado: em Marcar por alguém, repetir o nome não duplica e Tirar volta pra lista', async ({ page }) => {
+  await abre(page, true, COM_CONVIDADOS);
+  await page.getByRole('button', { name: /Vôlei do Org/ }).click();
+  await page.getByRole('button', { name: 'Marcar por alguém' }).click();
+  const luans = sheet(page).locator('li', { hasText: /luan/i });
+  const add = async n => { await page.locator('#vf-n').fill(n); await sheet(page).getByRole('button', { name: 'Adicionar convidado' }).click(); };
+  await add('luan');
+  await expect(luans).toHaveCount(1);
+  await expect(luans).toContainText('Vai');
+  await expect(sheet(page)).toHaveScreenshot('marcar-convidado.png');
+  await add('Luan'); // o primeiro já vai: é outra pessoa
+  await expect(luans).toHaveCount(2);
+
+  await luans.first().getByRole('button', { name: 'Tirar Luan' }).click();
+  // chegou dado da nuvem com a confirmação aberta: ela não pode sumir (o falso não guarda o segundo Luan)
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: 'data' } })));
+  await sheet(page).getByRole('button', { name: 'Tirar', exact: true }).click();
+  await expect(sheet(page)).toContainText('Quem vai no Vôlei do Org?');
+  await expect(luans).toHaveCount(0);
+});
+
+test('convidado: quem entrou pelo link sai pelo Tirar do grupo; membro comum não vê convidados', async ({ page }) => {
+  const LINK = `C.group.membros.push('u-ze'); C.group.perfis['u-ze'] = { nome: 'Luan', pid: 3, visitante: true, jogo: 'eorg', semConta: true };`;
+  await abre(page, true, COM_CONVIDADOS, LINK);
+  await page.locator('[data-act="tab:galera"]').click();
+  await page.getByRole('button', { name: 'Tirar Luan' }).click();
+  await expect(sheet(page).getByRole('button', { name: 'Tirar do grupo e da lista de jogadores' })).toBeVisible();
+
+  await page.addInitScript(() => Object.defineProperty(window, 'QF_ADMIN', { get: () => false, set() {} }));
+  await page.reload();
+  await page.locator('[data-act="tab:galera"]').click();
+  await expect(page.locator('.roster')).toContainText('Bia');
+  await expect(page.locator('.convs')).toHaveCount(0);
+});
