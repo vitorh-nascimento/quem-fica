@@ -209,6 +209,16 @@ async function boot() {
       if (evs.some(venceu)) t.update(gref, { 'dados.evs': evs.map(e => venceu(e) ? { ...e, addr: '' } : e) });
     });
   };
+  /* organizador: apaga o Pix de jogo que já passou (passou = quais olhar, venceu = quais apagar, vazio = os campos em branco; vêm do app.js).
+     Jogo, pagamentos e respostas vêm do servidor: pela cópia do aparelho, dava pra apagar com gente ainda devendo */
+  C.limpaPix = (passou, venceu, vazio) => {
+    const gref = doc(db, 'grupos', C.gid);
+    return runTransaction(db, async t => {
+      const d = (await t.get(gref)).data().dados || {}, evs = d.evs || [], fora = [];
+      for (const e of evs) if (passou(e) && venceu(e, ((await t.get(doc(gref, 'presencas', `${e.id}@${e.date}`))).data() || {}).r || {}, d.players || [])) fora.push(e.id);
+      if (fora.length) t.update(gref, { 'dados.evs': evs.map(e => passou(e) && fora.includes(e.id) ? { ...e, ...vazio } : e) });
+    });
+  };
   /* organizador: apaga as presenças que ficaram de um jogo excluído ou que mudou de dia */
   C.dropPres = keys => { const b = writeBatch(db); keys.forEach(k => b.delete(doc(db, 'grupos', C.gid, 'presencas', k))); return b.commit(); };
 

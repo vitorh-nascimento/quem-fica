@@ -352,6 +352,11 @@ test('Pix: CRC16 e copia e cola batem com exemplos conhecidos', async ({ page })
     .toEqual(['12345678909', '12345678000190', '+5585999990000', 'fulano@email.com', '85999990000', null]);
 });
 
+test('Pix: a chave aparece escondida em parte, em cada formato', async ({ page }) => {
+  expect(await page.evaluate(() => ['12345678909', '12345678000190', '+5585999990000', '+558533330000', 'fulano@email.com', 'ab@x.co', '123e4567-e12b-12d1-a456-426655440000', 'qualquer coisa', undefined].map(pixMask)))
+    .toEqual(['***.***.789-**', '**.***.678/0001-**', '+55 (85) *****-0000', '+55 (85) *****-0000', 'f***@email.com', '***@x.co', 'aleatória, final 0000', '***', '***']);
+});
+
 test('Pix: chave no formulário do jogo com custo, validada', async ({ page }) => {
   await exemplo(page);
   await page.getByRole('button', { name: '+ Novo jogo' }).click();
@@ -718,7 +723,7 @@ const LINK = 'https://maps.app.goo.gl/AbC123';
 
 test('endereço: aviso no campo, sem sugestão do navegador', async ({ page }) => {
   await page.getByRole('button', { name: '+ Novo jogo' }).click();
-  const dica = page.locator('#evf .dica');
+  const dica = page.locator('#evf .dica').first();
   await expect(dica).toContainText('Use o da quadra e evite o de casa: ele vai no convite.');
   await expect(page.locator('#ef-addr')).toHaveAttribute('autocomplete', 'off');
   await expect(dica.locator('.once')).toBeHidden(); // toda semana não apaga
@@ -749,4 +754,11 @@ test('endereço: some 30 dias depois do jogo de uma vez; semanal e recente ficam
   expect(s.evs[0].loc).toBe('Quadra de areia');
   await page.getByRole('button', { name: /Velho/ }).click();
   await expect(page.locator('.addr')).toContainText('Quadra de areiaEndereço de jogo antigo não fica guardado');
+});
+
+test('Pix: sem grupo, sai do jogo antigo de uma vez ao abrir o app', async ({ page }) => {
+  const pix = { pay: 'per', val: 5, pix: 'a@b.co', pixn: 'Ana', pixc: 'Natal' };
+  await comJogos(page, [{ n: 'Velho', ...pix, date: '2026-11-10' }, { n: 'Ontem', ...pix, date: '2026-12-09' }, { n: 'Semanal', ...pix, rep: true, date: '2026-01-01' }]);
+  await expect(page.locator('.ecard').first()).toBeVisible();
+  expect((await state(page)).evs.map(e => [e.n, e.pix, e.pixn, e.pixc])).toEqual([['Velho', '', '', ''], ['Ontem', 'a@b.co', 'Ana', 'Natal'], ['Semanal', 'a@b.co', 'Ana', 'Natal']]);
 });

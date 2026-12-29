@@ -136,6 +136,9 @@ test('membro: Pagar com Pix no jogo com custo e "Já paguei" grava na própria p
   await page.getByRole('button', { name: /Racha da Bia/ }).click();
   await page.getByRole('button', { name: 'Pagar com Pix' }).click();
   await expect(sheet(page)).toContainText('R$ 12,50');
+  await expect(sheet(page)).toContainText('Chave: aleatória, final 0000');
+  await expect(sheet(page)).toContainText('confira no banco: o nome Bia Souza e o valor R$ 12,50');
+  await expect(page.locator('#pixcode')).toBeHidden(); // a chave inteira só aparece se a pessoa pedir
   const code = await page.locator('#pixcode').inputValue();
   expect(code).toBe('00020126580014br.gov.bcb.pix0136' + CHAVE + '520400005303986540512.505802BR5909Bia Souza6009Sao Paulo62070503***6304'
     + await page.evaluate(c => crc16(c), code.slice(0, -4)));
@@ -145,6 +148,27 @@ test('membro: Pagar com Pix no jogo com custo e "Já paguei" grava na própria p
   expect(await calls(page, 'pres')).toEqual([['pres', 'emeu@2026-12-10', 2, { s: 'vai', at: 1, pg: 1 }]]);
   await expect(page.locator('.pchip')).toHaveText('Avisou que pagou');
 });
+
+for (const tema of ['light', 'dark'])
+  test(`Pix: copia o código inteiro; se não der, mostra ele (${tema})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: tema });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: t => { window.COPIOU = t; return window.FALHA ? Promise.reject(new Error('não')) : Promise.resolve(); } } }));
+    await abre(page, false, { ...DADOS, evs: [{ ...DADOS.evs[0], pay: 'per', val: 12.5, pix: '12345678909', pixn: 'Bia Souza', pixc: 'São Paulo' }] });
+    await page.getByRole('button', { name: /Racha da Bia/ }).click();
+    await page.getByRole('button', { name: 'Pagar com Pix' }).click();
+    await expect(sheet(page)).toContainText('Chave: ***.***.789-**');
+    await page.evaluate(() => { window.FALHA = true; });
+    await page.getByRole('button', { name: 'Copiar Pix' }).click();
+    await expect(sheet(page).getByRole('alert')).toHaveText('Não deu pra copiar. Selecione o código abaixo e copie.');
+    await expect(page.locator('#pixcode')).toBeVisible();
+    await expect(page.locator('#pixcode')).toBeFocused();
+    await expect(page).toHaveScreenshot(`pix-sem-copiar-${tema}.png`);
+    await page.evaluate(() => { window.FALHA = false; });
+    await page.getByRole('button', { name: 'Copiar Pix' }).click();
+    await expect(page.locator('[data-act="pixcopy"]')).toHaveText('Copiado ✓');
+    await expect(page.locator('#pix-e')).toBeEmpty();
+    expect(await page.evaluate(() => COPIOU)).toContain('011112345678909');
+  });
 
 /* convite sem conta: começa deslogado no link do jogo; signInAnon vira visitante "Zé" (u-ze, jogador 3) daquele jogo */
 const ANON = `
@@ -975,7 +999,7 @@ test('endereço: quem só joga também acha fácil, com o aviso do grupo no camp
   await page.getByRole('button', { name: /Racha da Bia/ }).click();
   await expect(page.getByRole('link', { name: 'Abrir no mapa' })).toBeInViewport();
   await page.getByRole('button', { name: 'Editar jogo' }).click();
-  await expect(page.locator('#evf .dica')).toContainText('evite o de casa: todo o grupo vê.');
+  await expect(page.locator('#evf .dica').first()).toContainText('evite o de casa: todo o grupo vê.');
 });
 
 for (const adm of [true, false])
@@ -989,3 +1013,40 @@ for (const adm of [true, false])
     if (adm) expect(gravou[0]).toEqual(['transacao', 'grupos/g1', { 'dados.evs': [{ ...velho, addr: '' }, semanal] }]);
     else expect(gravou).toEqual([]);
   });
+
+/* ---------- Pix de jogo que já passou ---------- */
+const PAGO = { ...jogo('epago', 'Pago', 4), rep: false, date: '2026-12-09', pay: 'per', val: 10, pix: 'a@b.co', pixn: 'Ana', pixc: 'Natal' };
+const VAI = { r: { 1: { s: 'vai', at: 1 }, 2: { s: 'vai', at: 2 } } }, TODOS = { 1: 'ok', 2: 'ok' };
+const MENSAL = { ...PAGO, pay: 'mensal', mval: 60 };
+for (const [nome, ev, pres, some, adm = true, players = DADOS.players] of [
+  ['todos pagos: apaga', { ...PAGO, paid: TODOS }, VAI, true],
+  ['quem só joga não apaga', { ...PAGO, paid: TODOS }, VAI, false, false],
+  ['falta um pagar: fica', { ...PAGO, paid: { 1: 'ok' } }, VAI, false],
+  ['"avisou que pagou" não conta', { ...PAGO, paid: { 1: 'ok' } }, { r: { ...VAI.r, 2: { s: 'vai', at: 2, pg: 1 } } }, false],
+  ['visitante que saiu da lista sem pagar: fica', { ...PAGO, paid: TODOS }, { r: { ...VAI.r, 3: { s: 'vai', at: 3 } } }, false],
+  ['visitante que saiu da lista e pagou: apaga', { ...PAGO, paid: { ...TODOS, 3: 'ok' } }, { r: { ...VAI.r, 3: { s: 'vai', at: 3 } } }, true],
+  ['ninguém confirmou: espera os 30 dias', { ...PAGO, paid: TODOS }, null, false],
+  ['no dia do jogo: fica', { ...PAGO, date: '2026-12-10', paid: TODOS }, VAI, false],
+  ['toda semana: fica', { ...PAGO, rep: true, date: '2026-01-01', paid: TODOS }, VAI, false],
+  ['29 dias, falta pagar: fica', { ...PAGO, date: '2026-11-11' }, VAI, false],
+  ['30 dias, mesmo faltando pagar: apaga', { ...PAGO, date: '2026-11-10' }, VAI, true],
+  ['mensalista em dia e avulso pago: apaga', { ...MENSAL, paid: { 2: 'ok' } }, VAI, true, true, [{ ...jog(1, 'Org'), mensal: true }, jog(2, 'Bia')]],
+  ['mensalista atrasado: fica', { ...MENSAL, paid: { 2: 'ok' } }, VAI, false, true, [{ ...jog(1, 'Org'), mensal: true, mok: false }, jog(2, 'Bia')]],
+])
+  test(`Pix de jogo antigo: ${nome}`, async ({ page }) => {
+    const outro = { ...jogo('eoutro', 'Outro', 4), pay: 'per', val: 5, pix: 'c@d.co', pixn: 'Bia', pixc: 'Natal' };
+    const g = { nome: 'Vôlei', dono: 'u-org', admins: adm ? ['u-org', 'u-eu'] : ['u-org'], membros: ['u-org', 'u-eu'], perfis: { 'u-org': { nome: 'Org', pid: 1 }, 'u-eu': { nome: 'Bia', pid: 2 } }, convite: 'x', dados: { ...DADOS, players, evs: [ev, outro] } };
+    await page.clock.setFixedTime(QUINTA);
+    await abreNuvem(page, '/', { 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' }, termos: { v: TERMOS } }, 'grupos/g1': g, ...(pres ? { [`grupos/g1/presencas/epago@${ev.date}`]: pres } : {}) }, { uid: 'u-eu', displayName: 'Bia', email: '' });
+    await expect(page.locator('.ecard')).toHaveCount(2);
+    await page.waitForTimeout(100); // dá tempo da limpeza, pra valer também quando nada deve sair
+    const gravou = await page.evaluate(() => GRAVOU.filter(x => x[0] === 'transacao'));
+    expect(gravou).toEqual(some ? [['transacao', 'grupos/g1', { 'dados.evs': [{ ...ev, pix: '', pixn: '', pixc: '' }, outro] }]] : []);
+  });
+
+test('Pix: o campo avisa que o grupo vê a chave', async ({ page }) => {
+  await abre(page, false, { ...DADOS, evs: [{ ...DADOS.evs[0], pay: 'per', val: 5 }] });
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await page.getByRole('button', { name: 'Editar jogo' }).click();
+  await expect(page.locator('.cpix .dica')).toContainText('O grupo todo pode ver a chave. A aleatória é a mais discreta: não mostra CPF, celular nem e-mail.');
+});
