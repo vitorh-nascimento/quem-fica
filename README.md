@@ -88,14 +88,17 @@ Os dois rodam sozinhos em cada pull request.
 
 ## Publicar
 
-O app fica no Firebase Hosting. Depois de juntar o PR na `main`, com os testes verdes:
-
-```bash
-npx firebase-tools deploy --only hosting
-```
+O app fica no Firebase Hosting. Cada merge na `main` publica o site sozinho: o trabalho `publicar`, em `.github/workflows/testes.yml`,
+só roda depois que os testes passam. Se algum falhar, o app no ar não muda. Acompanhe em Actions, no GitHub.
 
 Ao mudar a lista de arquivos do app, suba o `VERSION` em `web/sw.js`.
-O comando não publica o `firestore.rules`: se ele mudou, publique as regras antes ([docs/FIREBASE.md](docs/FIREBASE.md), passo 5).
+O `firestore.rules` continua manual: se ele mudou, publique as regras **antes** do merge ([docs/FIREBASE.md](docs/FIREBASE.md), passo 5).
+
+Pra publicar à mão: `npx firebase-tools deploy --only hosting`.
+
+O deploy automático funciona enquanto existirem as variáveis `GCP_PROVEDOR` e `GCP_CONTA` no GitHub (Settings › Secrets and variables › Actions › Variables).
+Pra desligar, apague `GCP_PROVEDOR`. Não há chave guardada: o GitHub se identifica ao Google a cada publicação (Workload Identity Federation),
+com a conta de serviço `publicar-site`, que só publica o site e só aceita este repositório, pela `main`.
 
 A Vercel publica a pasta `desvio/` a cada merge na `main`. Ela só leva os links do endereço antigo para o novo.
 
