@@ -1023,6 +1023,8 @@ for (const [nome, ev, pres, some, adm = true, players = DADOS.players] of [
   ['quem só joga não apaga', { ...PAGO, paid: TODOS }, VAI, false, false],
   ['falta um pagar: fica', { ...PAGO, paid: { 1: 'ok' } }, VAI, false],
   ['"avisou que pagou" não conta', { ...PAGO, paid: { 1: 'ok' } }, { r: { ...VAI.r, 2: { s: 'vai', at: 2, pg: 1 } } }, false],
+  ['visitante que saiu da lista sem pagar: fica', { ...PAGO, paid: TODOS }, { r: { ...VAI.r, 3: { s: 'vai', at: 3 } } }, false],
+  ['visitante que saiu da lista e pagou: apaga', { ...PAGO, paid: { ...TODOS, 3: 'ok' } }, { r: { ...VAI.r, 3: { s: 'vai', at: 3 } } }, true],
   ['ninguém confirmou: espera os 30 dias', { ...PAGO, paid: TODOS }, null, false],
   ['no dia do jogo: fica', { ...PAGO, date: '2026-12-10', paid: TODOS }, VAI, false],
   ['toda semana: fica', { ...PAGO, rep: true, date: '2026-01-01', paid: TODOS }, VAI, false],

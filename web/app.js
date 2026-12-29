@@ -1164,7 +1164,9 @@ const SEMPIX={pix:'',pixn:'',pixc:''};
 const pixPassou=e=>!!(e.pix||e.pixn||e.pixc)&&!e.rep&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&e.date<today();
 function todosPagaram(e,r,ps){
   const {conf}=lista(e,r,ps),pago=p=>e.pay==='mensal'&&p.mensal?p.mok:(e.paid||{})[p.id]==='ok';
-  return conf.length>0&&conf.every(id=>pago(ps.find(p=>p.id===id)));
+  // confirmou e saiu da lista de jogadores (visitante some no dia seguinte): sem Pago, ainda deve
+  const saiuDevendo=Object.entries(r).some(([id,v])=>v.s==='vai'&&!ps.some(p=>p.id===+id)&&(e.paid||{})[id]!=='ok');
+  return conf.length>0&&!saiuDevendo&&conf.every(id=>pago(ps.find(p=>p.id===id)));
 }
 const pixVencido=(e,r,ps)=>pixPassou(e)&&(passou30(e)||todosPagaram(e,r,ps));
 /* no banco do grupo, uma vez por abertura e não a cada mudança: marcou Pago por engano, ainda dá tempo de desmarcar */
