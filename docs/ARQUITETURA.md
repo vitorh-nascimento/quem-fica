@@ -61,8 +61,22 @@ Celular (Safari / Chrome)
 - **Um jogo ao vivo por vez:** a chamada grava o id dele em `S.live` (zera no dia seguinte). Times, fila e placar são dele, e cada lance e partida guarda esse id em `jg`, usado no ranking do jogo.
 - **Um único ouvinte de clique:** todo botão tem `data-act="acao:arg1:arg2"`, e um `switch` decide o que fazer, depois `save()` e `render()`.
 - **Modais** são bottom sheets abertos com `openSheet(titulo, html)`.
+- **Como se joga:** `openComo(esporte)` abre o modal com os textos de `COMO` e as regras da casa (`S.house`). Quem lê pode trocar de esporte: isso não muda `S.sp` nem grava nada.
 - **Voltar** (botão do Android e do navegador) usa a History API: fecha o modal, sai do jogo aberto, volta pra Jogos e, em Jogos, deixa sair do app.
 - **Migrações:** `migrate()` completa campos que versões antigas não tinham. Mudou o formato? Adicione o padrão ali, nunca apague campo.
+
+### Fontes de "Como se joga"
+
+Textos conferidos em 29/12/2026. Mudou o livro? Confira `COMO`, em `app.js`.
+
+| Esporte | Livro |
+| --- | --- |
+| Vôlei | [FIVB, vôlei 2025-2028](https://www.fivb.com/wp-content/uploads/2025/01/FIVB-Volleyball_Rules2025_2028-EN-v05.pdf) e [vôlei de praia 2025-2028](https://www.fivb.com/wp-content/uploads/2025/02/FIVB-BeachVolleyball_Rules2025_2028-EN-v01.pdf) |
+| Futevôlei | [Regras oficiais 2019](https://futevoleisp.com.br/wp-content/uploads/2021/04/REGRAS-OFICIAIS-2019.pdf), a edição mais nova encontrada |
+| Society | [CBF7S 2025](https://www.ligacedro.com.br/files/esportes/arquivo_12.pdf), comparado com [CBF7 2019](https://cbf7.com.br/Documentos/Livro%20de%20Regras%20FUT7.pdf) e [FIFO7S](https://futebol7go.com.br/wp-content/uploads/REGRAS-OFICIAS-FUTEBOL-SETE-SOCIETY.pdf). Diferença: gol de lateral que toca no goleiro não vale nos dois primeiros e vale no FIFO7S. Os livros não citam impedimento. |
+| Campo | [IFAB 2026/27](https://downloads.theifab.com/downloads/laws-of-the-game-202627-double-pages?l=en) |
+| Futsal | [CBFS 2025](https://lnfoficial.com.br/media/2025/02/Livro-de-Regras-2025-CBFS.pdf), a edição mais nova encontrada |
+| Basquete | [FIBA 2026](https://assets.fiba.basketball/image/upload/documents-corporate-fiba-official-rules-2026-v1-0.pdf) e [FIBA 3x3 2026](https://www.japanbasketball.jp/files/referee/rule/2026_3x3rule.pdf) |
 
 ### Modelo de dados (`S`)
 

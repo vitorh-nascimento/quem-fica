@@ -13,6 +13,79 @@ const HOUSE={
   basquete:['Quem sofre a falta pede, sem discussão','Cesta de fora do arco vale 3','Quem faz a cesta mantém a posse','Quem chega entra no fim da fila'],
   futevolei:['Bola na linha é dentro','Sem cabeça no saque','Máximo de 3 toques por lado','Quem chega entra no fim da fila']
 };
+/* Como se joga. Conferido nos livros de regras em 29/12/2026; as fontes estão em docs/ARQUITETURA.md.
+   lances = [o que aconteceu, resposta curta, explicação]; ponto e muda = frases; falta = [nome, explicação]; pena = o que acontece depois da falta */
+const COMO={
+  volei:{
+    lances:[
+      ['Ataquei, o outro time encostou e a bola foi pra fora','Ponto nosso.','Se ainda tiverem toques, eles podem salvar a bola antes de ela cair.'],
+      ['Ataquei e a bola foi pra fora sem ninguém encostar','Ponto deles.',''],
+      ['Ataquei, bateu no bloqueio e caiu direto fora','Ponto nosso.','Vale dos dois lados da rede.'],
+      ['Ataquei, bateu no bloqueio e caiu dentro da nossa quadra','Ponto deles.',''],
+      ['A bola caiu em cima da linha','Foi dentro.','Basta encostar na linha.'],
+      ['O saque encostou na rede e passou','O jogo segue.',''],
+      ['A bola bateu no pé ou na perna','O jogo segue.','Vale usar qualquer parte do corpo. Só o saque é com a mão ou o braço.']],
+    ponto:['Todo lance vale 1 ponto, não importa quem sacou.','Quem faz o ponto saca. Se o saque era do outro time, quem ganhou roda uma posição.','Cada time dá até 3 toques pra devolver a bola. O bloqueio não conta como toque.','Na regra oficial, cada set vai até 25, com 2 pontos de diferença.'],
+    falta:[
+      ['Dar 4 toques','O máximo é 3 por time.'],
+      ['Tocar duas vezes seguidas','A mesma pessoa não pode, a não ser logo depois de bloquear.'],
+      ['Segurar ou carregar a bola','O toque precisa ser rápido.'],
+      ['Encostar na rede','É falta de quem está na jogada.'],
+      ['Invadir por baixo da rede','Não pode passar o pé inteiro nem atrapalhar o outro time.'],
+      ['Pisar na linha no saque','Só pode depois de bater na bola.'],
+      ['Bloquear o saque','O bloqueio só vale nos ataques.']],
+    pena:'Depois da falta: 1 ponto e o saque pro outro time.',
+    muda:['Na areia',['O bloqueio conta como 1 dos 3 toques.','Pode passar por baixo da rede, se não atrapalhar o outro time.','Na regra oficial, cada set vai até 21.']]},
+  futebol:{
+    intro:'Aqui vale a regra do society. O que muda no campo e no futsal está mais abaixo.',
+    lances:[
+      ['Chutei, o outro time desviou e a bola saiu pela lateral','Lateral nosso.','No society, a cobrança é com as mãos.'],
+      ['Chutei, o outro time desviou e a bola saiu pela linha de fundo deles','Escanteio nosso.','No society, também é com as mãos.'],
+      ['Chutei pra fora, pela linha de fundo deles, sem ninguém encostar','Bola deles.','Sai da área deles.'],
+      ['A bola parou em cima da linha do gol','Não foi gol.','Ela precisa passar inteira.'],
+      ['A bola bateu na trave e voltou','O jogo segue.',''],
+      ['Cobraram o lateral e a bola entrou direto no gol','Não valeu.','Outra pessoa, sem ser o goleiro, precisa tocar na bola antes.']],
+    ponto:['Cada gol vale 1. A bola precisa passar inteira pela linha, entre as traves.','Gol contra vale pro outro time.','Gol de pênalti também vale 1.'],
+    falta:[
+      ['Empurrar, segurar, chutar ou derrubar alguém',''],
+      ['Dar carrinho','No society, é falta sempre que tem disputa de bola.'],
+      ['Usar a mão ou o braço','Só o goleiro pode, dentro da área dele.'],
+      ['Levantar o pé ou a sola perto de alguém','É perigoso, mesmo sem encostar.'],
+      ['Recuar pro goleiro pegar com a mão','Ele não pode pegar a bola que um colega passou de propósito. De cabeça, pode.']],
+    pena:'Depois da falta: o outro time cobra. Se alguém empurrou, derrubou, deu carrinho ou usou a mão dentro da própria área, é pênalti. Recuo pro goleiro e pé alto sem encostar não são pênalti.',
+    muda:['No campo e no futsal',['Lateral: no campo é com as mãos. No futsal é com o pé.','Escanteio: nos dois é com o pé.','Impedimento: só existe no campo.','Carrinho: nos dois, só é falta se atingir alguém ou for perigoso.','Recuo: nos dois, o goleiro só não pode pegar com a mão a bola que um colega passou com o pé ou cobrou no lateral.','Goleiro no futsal: depois de soltar a bola, só pode receber de novo no próprio lado da quadra se o outro time encostar nela.']]},
+  basquete:{
+    lances:[
+      ['O outro time encostou por último e a bola saiu','Bola nossa.',''],
+      ['A bola encostou na linha da quadra','Já saiu.','Pisar na linha com a bola também conta como fora.'],
+      ['Arremessei de três com o pé na linha','Vale 2.',''],
+      ['Sofri falta no arremesso e a bola entrou','A cesta vale.','E ainda tem 1 lance livre.'],
+      ['Uma pessoa de cada time segurou a bola ao mesmo tempo','Reveza.','Uma vez a bola é de um time, na próxima é do outro.']],
+    ponto:['Cesta de dentro do arco vale 2.','Cesta de fora do arco vale 3.','Lance livre vale 1.','Depois da cesta, a bola é do outro time.','No 3x3 oficial, a cesta de dentro do arco vale 1 e a de fora vale 2.'],
+    falta:[
+      ['Bater, empurrar ou segurar alguém',''],
+      ['Trombar ou colocar o pé na frente','']],
+    pena:'Depois da falta: a bola é de quem sofreu, na lateral ou no fundo. Se foi no arremesso e a bola não entrou, são 2 lances livres, ou 3 se era de três. No jogo oficial, quando um time faz muitas faltas, as outras também dão lance livre.',
+    muda:['Não é falta, mas perde a bola',['Dar mais de 2 passos sem quicar.','Parar de quicar e começar de novo.','Chutar a bola de propósito.']]},
+  futevolei:{
+    lances:[
+      ['Ataquei, o outro time encostou e a bola foi pra fora','Ponto nosso.','Se ainda tiverem toques, eles podem salvar a bola antes de ela cair.'],
+      ['Ataquei e a bola foi pra fora sem ninguém encostar','Ponto deles.',''],
+      ['A bola bateu no braço ou na mão','Ponto do outro time.','Mesmo sem querer.'],
+      ['A bola bateu no ombro','O jogo segue.','Pé, coxa, peito, ombro e cabeça valem.'],
+      ['A bola caiu em cima da linha','Foi dentro.',''],
+      ['O saque encostou na rede e passou','O jogo segue.','']],
+    ponto:['Todo lance vale 1 ponto, não importa quem sacou.','Quem faz o ponto saca.','Cada time dá até 3 toques pra devolver a bola. O bloqueio não conta como toque.','Na regra oficial, o jogo vai até 18, com 2 pontos de diferença.'],
+    falta:[
+      ['Usar a mão ou o braço','Nem o antebraço pode.'],
+      ['Dar 4 toques','O máximo é 3 por time.'],
+      ['Tocar duas vezes seguidas','A mesma pessoa não pode, a não ser logo depois de bloquear.'],
+      ['Prender ou carregar a bola','O toque precisa ser rápido.'],
+      ['Encostar na rede','É falta mesmo longe da bola. Não conta se foi só o cabelo ou se a bola empurrou a rede em você.'],
+      ['Errar o saque','É com o pé, com a bola na areia, atrás da linha do fundo.'],
+      ['Bloquear o saque','O bloqueio só vale nos ataques.']],
+    pena:'Depois da falta: 1 ponto e o saque pro outro time.'}
+};
 const KEY='quemfica.v1';
 /* versão dos termos e da política de privacidade: é a data dos textos. Mudou algo importante neles? Troque aqui e em termos.html, e o app pede o aceite de novo */
 window.QF_TERMOS='2026-12-28';
@@ -522,7 +595,7 @@ function vJogo(){
   return `${S.toast?`<div class="note"><span>${S.toast}</span><button class="btn sm" data-act="toast">Ok</button></div>`:''}
   ${markerBar()}
   <div class="board">${side('a')}${side('b')}</div>
-  <div class="lados"><button class="btn sm" data-act="lado">⇄ Trocar de lado</button><button class="btn sm moeda" data-act="moeda">Cara ou coroa</button>${botaoSom()}</div>
+  <div class="lados"><button class="btn sm" data-act="lado">⇄ Trocar de lado</button><button class="btn sm moeda" data-act="moeda">Cara ou coroa</button>${botaoSom()}${botaoComo('sm')}</div>
   ${durS()?`<div class="clock"><b id="clk">${fmt(clockLeft())}</b><button class="btn sm dark" data-act="clk">${S.clk.run?'Pausar':'Iniciar'}</button><button class="btn sm" data-act="clkr">Zerar</button></div>`:''}
   <div class="meta"><span>${rule}${durS()?` ou ${S.dur[S.sp]} min`:''}${md}</span><span>Partida ${S.h.filter(h=>h.d===today()).length+1} de hoje</span></div>
   ${temJogos&&!volei?`<p class="serie"><b>${md3()?'Melhor de 3':'Jogos com estes times'}</b> ${serieTxt(jogos)}</p>`:''}
@@ -836,7 +909,8 @@ function vRegras(){
   const N=S.per,s=sp(),t=S.tgt[S.sp],mins=(S.dur[S.sp]||0),house=S.house[S.sp]||[];
   const sugg=(HOUSE[S.sp]||[]).filter(x=>!house.includes(x));
   const expl=S.rule==='fila'?`Perdedor vai pro fim da fila e entram os próximos ${N} por ordem de chegada.`:`Quem perde sai, e o próximo time é sorteado entre quem está esperando, começando por quem espera há mais tempo.`;
-  return `<h2 style="margin-top:0">Partida</h2>
+  return `${botaoComo('','width:100%;margin-bottom:16px')}
+  <h2 style="margin-top:0">Partida</h2>
   <div class="card set">
     <div><span>Placar pra vencer<small class="sub">em ${s.unit}; zero é placar livre</small></span><span class="step"><button data-act="tgt:-1" aria-label="Menos">−</button><output>${t||'livre'}</output><button data-act="tgt:1" aria-label="Mais">+</button></span></div>
     ${S.sp==='futebol'?'':`<div><span>Vira de 2<small class="sub">precisa abrir 2 de vantagem</small></span><span class="seg"><button class="${by2()?'':'on'}" data-act="by2:0">Não</button><button class="${by2()?'on':''}" data-act="by2:1">Sim</button></span></div>`}
@@ -864,6 +938,23 @@ function vRegras(){
   <form class="add adm" id="hf" style="margin-top:10px"><input id="hf-t" maxlength="80" placeholder="Ex.: saque por baixo liberado" enterkeyhint="done" autocomplete="off"><button class="btn dark" type="submit">Adicionar</button></form>
   ${sugg.length?`<div class="sugg adm">${sugg.map((x,i)=>`<button class="chip" data-act="hadd:${i}">+ ${esc(x)}</button>`).join('')}</div>`:''}
   <button class="btn lime" style="width:100%;margin-top:18px" data-act="rshare">Mandar regras no WhatsApp</button>`;
+}
+/* Como se joga: abre no esporte do jogo. Trocar de esporte aqui só muda a leitura, nunca o S.sp */
+const botaoComo=(cls,estilo)=>`<button class="btn ${cls}"${estilo?` style="${estilo}"`:''} data-act="como:${S.sp}">Como se joga</button>`;
+function openComo(s){
+  const c=COMO[s],casa=Array.isArray(S.house[s])?S.house[s]:[],frases=l=>`<ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+  openSheet('Como se joga '+SP[s].n.toLowerCase(),`<div class="como"><h3>Como se joga ${SP[s].n.toLowerCase()}</h3>
+  <div class="seg espseg" role="group" aria-label="Esporte">${Object.keys(SP).map(k=>`<button class="${k===s?'on':''}" aria-pressed="${k===s}" data-act="como:${k}">${SP[k].n}</button>`).join('')}</div>
+  <p>${c.intro?c.intro+' ':''}<b>O que o grupo combinou vale mais.</b>${casa.length?' Veja as regras da casa no fim.':''}</p>
+  <h2>De quem é ${s==='futebol'||s==='basquete'?'a bola':'o ponto'}?</h2>
+  <ul class="lances">${c.lances.map(([q,r,x])=>`<li><span>${q}</span><div><b>${r}</b>${x?' '+x:''}</div></li>`).join('')}</ul>
+  <h2>Como conta ponto</h2>${frases(c.ponto)}
+  <h2>O que é falta</h2><ul>${c.falta.map(([n,x])=>`<li><b>${n}.</b>${x?' '+x:''}</li>`).join('')}</ul>
+  <div class="pena">${c.pena}</div>
+  ${c.muda?`<h2>${c.muda[0]}</h2>${frases(c.muda[1])}`:''}
+  <h2>Regras da casa</h2>${casa.length?`<ul>${casa.map(r=>`<li>${esc(r)}</li>`).join('')}</ul><p>O combinado do grupo vale mais que as regras acima.</p>`:'<p>O grupo ainda não combinou nenhuma. Quando combinar, aparece aqui e vale mais que as regras acima.</p>'}
+  <h2>E a falta do ranking?</h2><p>É outra coisa: é quem confirmou e não apareceu, ou desistiu depois do prazo. Falta no jogo não tira ponto do ranking.</p>
+  <div class="preso"><button class="btn dark" style="width:100%" data-act="close">Fechar</button></div></div>`);
 }
 function rulesTxt(){
   const s=sp(),t=S.tgt[S.sp],m=S.dur[S.sp]||0,house=S.house[S.sp]||[];
@@ -1372,7 +1463,7 @@ document.addEventListener('click',ev=>{
   const [a,x,y,z]=el.dataset.act.split(':');
   const N=S.per;
   if(ready()&&SCORE.includes(a)&&!canScore()){S.toast=QF().group.marcador?'Outra pessoa está marcando o placar. Toque em “Eu marco” pra assumir.':'Toque em “Eu marco o placar” pra marcar.';closeSheet();render();return}
-  if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback step grpseg grpsp close toast sf stat evinv evcopy rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom meu pfsp lado som delacc delauth'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
+  if(member()&&!SCORE.includes(a)&&!(EVOWN.includes(a)&&ownEv(evById(x)))&&!'evnew tab evo evback step grpseg grpsp close toast sf stat evinv evcopy como rshare rcopy install noinstall novok push nopush me pickme pickpid addme nick signin signout uselocal gocloud join nojoin pix pixcopy pixok grps grp newgrp leave leaveok reload copylink grupo gback marcar joinjogo vnew vprom meu pfsp lado som delacc delauth'.split(' ').includes(a)){S.toast='Só quem organiza pode mudar isso.';closeSheet();render();return}
   if(plan&&(['finok','finmix','finso','finde','finrod','sairvolta'].includes(a)||a==='sairok'&&noFim&&plan.m!==S.m)&&!planoVale())return;
   switch(a){
     case'signin':if(!faltaAceite())QF().signIn(true);return;
@@ -1477,6 +1568,7 @@ document.addEventListener('click',ev=>{
     case'dur':S.dur[S.sp]=Math.min(90,Math.max(0,(S.dur[S.sp]||0)+ +x));if(!S.clk.run)S.clk={left:durS(),run:false,at:0};break;
     case'hadd':{const h=S.house[S.sp]=S.house[S.sp]||[];const sg=(HOUSE[S.sp]||[]).filter(r=>!h.includes(r));if(sg[+x])h.push(sg[+x]);break}
     case'hdel':(S.house[S.sp]||[]).splice(+x,1);break;
+    case'como':if(Object.hasOwn(COMO,x))openComo(x);return;
     case'rshare':openRules();return;
     case'rcopy':try{navigator.clipboard.writeText(rulesTxt()).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return;
     case'pairnew':openPair();return;
