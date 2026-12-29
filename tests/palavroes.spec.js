@@ -161,6 +161,29 @@ test('nome já salvo fica como está; o app pede a troca na próxima edição', 
   await barrou(page, '#ef-n', 'Porra');
 });
 
+test('endereço: barra palavrão, mas deixa passar rua, lote e link do Maps', async ({ page }) => {
+  await semConta(page);
+  await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+  await page.getByRole('button', { name: 'Editar jogo' }).click();
+  const salvar = sheet(page).getByRole('button', { name: 'Salvar' }), end = async () => (await state(page)).evs[0].addr;
+  await tenta(page, '#ef-addr', salvar, 'Rua do Pica-Pau, 45');
+  expect(await end()).toBe('');
+  const ruim = 'https://maps.app.goo.gl/AbC123 porra'; // o link não esconde o texto em volta
+  await page.locator('#ef-addr').fill(ruim);
+  await salvar.click();
+  await barrou(page, '#ef-addr', ruim);
+  await sheet(page).getByRole('button', { name: 'Cancelar' }).click();
+  for (const bom of ['Rua do Pica-Pau, 45', 'Av. Pica Pau Amarelo', 'Rua Pinto Bandeira, 10', 'Rua Cuiabá, 5', 'Rua Curuzu, 1200', 'Rua Ponta Porã, 33', 'R. Crl. João Melo, 8',
+    'SQN 210 Bloco C Apto 4', 'QNP 1 Conj. C Casa 4', 'Quadra P1-C4', 'Rua P, 1, C 4', 'Quadra F, Lote D', 'Rua C, 5, U 3', 'Rua dos Viadutos, s/n', '-3.7319, -38.5267', 'J5X8+3C Fortaleza',
+    'https://maps.app.goo.gl/cu', 'Rua Pinto, 3 https://maps.app.goo.gl/x-puta-9', 'https://www.google.com/maps/place/Pica/@-3.7,-38.5,17z', 'https://waze.com/ul/h7pkmqxxbu']) {
+    await page.getByRole('button', { name: 'Editar jogo' }).click();
+    await page.locator('#ef-addr').fill(bom);
+    await salvar.click();
+    await expect(sheet(page)).not.toHaveClass(/on/);
+    expect(await end()).toBe(bom);
+  }
+});
+
 test('sem o palavroes.js, o app salva normalmente', async ({ page }) => {
   await page.route('**/palavroes.js', r => r.abort());
   await semConta(page);

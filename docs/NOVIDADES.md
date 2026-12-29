@@ -11,6 +11,7 @@
 - **Animações e sons:** a plaquinha do placar vira a cada ponto, o nome de quem fez aparece, o apito toca no fim da partida e quando o tempo acaba, a moeda gira e os nomes chegam um a um no sorteio. Não quer barulho? Toque em **Som**, no Placar.
 - **Tirar convidado:** em **Grupo › Convidados** ou em **Marcar por alguém**, toque em **Tirar**. Convidado não aparece mais em **Sem resposta**, e repetir o nome no mesmo jogo não cria outro igual.
 - **Pra todas as idades:** palavrão não entra mais em nomes, jogos e regras da casa. O app avisa ao lado do campo e espera você trocar. O que já estava salvo fica como está até alguém editar.
+- **Endereço mais protegido:** no grupo, o convite do WhatsApp leva só o nome do local. O endereço e o botão **Abrir no mapa** aparecem logo que a pessoa abre o jogo. Em jogo de **Uma vez**, o endereço é apagado 30 dias depois.
 - **Saiu do grupo, saiu de tudo:** quem organizava e saiu do grupo não consegue mais mexer nele.
 - **Endereço novo:** o app agora fica em **quem-fica.web.app**. Os links antigos levam pra lá. Entre de novo com a mesma conta Google e, se usa o ícone na tela de início, instale de novo.
 - **Como usar:** o app ganhou um guia, em **Grupo › Ajustes**. Quem abre pela primeira vez pode ver um exemplo com um toque.

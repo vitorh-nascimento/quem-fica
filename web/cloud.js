@@ -200,6 +200,15 @@ async function boot() {
       (drop || []).forEach(k => t.delete(doc(gref, 'presencas', k)));
     });
   };
+  /* organizador: apaga o endereço de jogo antigo (venceu = quais, vem do app.js). Lê do servidor antes de gravar:
+     a cópia do aparelho pode estar velha e apagaria um jogo que outra pessoa acabou de criar */
+  C.limpaEnderecos = venceu => {
+    const gref = doc(db, 'grupos', C.gid);
+    return runTransaction(db, async t => {
+      const evs = ((await t.get(gref)).data().dados || {}).evs || [];
+      if (evs.some(venceu)) t.update(gref, { 'dados.evs': evs.map(e => venceu(e) ? { ...e, addr: '' } : e) });
+    });
+  };
   /* organizador: apaga as presenças que ficaram de um jogo excluído ou que mudou de dia */
   C.dropPres = keys => { const b = writeBatch(db); keys.forEach(k => b.delete(doc(db, 'grupos', C.gid, 'presencas', k))); return b.commit(); };
 

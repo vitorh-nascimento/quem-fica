@@ -587,7 +587,7 @@ const SDK = {
     for (const k of Object.keys(localStorage)) if (k.startsWith('sdk.')) BANCO[k.slice(4)] = { ...BANCO[k.slice(4)], termos: JSON.parse(localStorage[k]) };
     const caminho = (b, ...s) => [...(typeof b === 'string' ? [b] : []), ...s].join('/'), grava = tipo => async (p, d) => { G.push([tipo, p, d]); if (d && d.termos) localStorage.setItem('sdk.' + p, JSON.stringify(d.termos)); };
     export const initializeFirestore = () => ({}), persistentLocalCache = () => 0, persistentMultipleTabManager = () => 0, doc = caminho, collection = caminho,
-      getDoc = async p => { if (window.LEITURA === 'erro' && p.startsWith('usuarios/')) throw { code: 'unavailable' }; return foto(p); }, getDocFromServer = getDoc, setDoc = grava('set'), updateDoc = grava('update'), deleteDoc = grava('delete'), runTransaction = async () => {},
+      getDoc = async p => { if (window.LEITURA === 'erro' && p.startsWith('usuarios/')) throw { code: 'unavailable' }; return foto(p); }, getDocFromServer = getDoc, setDoc = grava('set'), updateDoc = grava('update'), deleteDoc = grava('delete'), runTransaction = async (db, f) => f({ get: getDoc, update: (p, d) => { G.push(['transacao', p, d]); }, delete: p => { G.push(['transacao', p, null]); } }),
       arrayUnion = x => x, arrayRemove = x => x, deleteField = () => null, serverTimestamp = () => 'AGORA',
       onSnapshot = (p, f) => { setTimeout(() => f(p in BANCO ? foto(p) : { forEach() {} })); return () => {}; },
       writeBatch = () => { const l = []; return { set: (p, d) => l.push(['set', p, d]), update: (p, d) => l.push(['update', p, d]), delete: p => l.push(['delete', p]), commit: async () => { G.push(['lote', l]); } }; };`,
@@ -946,3 +946,46 @@ test('termos: sem internet, /termos abre os termos e não troca a cópia guardad
   await page.goto('/');
   await expect(page.locator('#app')).toBeVisible();
 });
+
+/* ---------- endereço do jogo ---------- */
+const COM_RUA = { ...DADOS, evs: [{ ...jogo('emeu', 'Racha da Bia', 4, 'u-eu'), loc: 'Quadra da praça', addr: 'Rua A, 10 https://maps.app.goo.gl/AbC123' }, jogo('eorg', 'Vôlei do Org', 6)] };
+
+test('endereço: no grupo, o convite leva só o local; quem abre o jogo vê o endereço', async ({ page }) => {
+  await abre(page, true, COM_RUA);
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await expect(page.locator('.addr')).toContainText('Rua A, 10');
+  await expect(page.getByRole('link', { name: 'Abrir no mapa' })).toHaveAttribute('href', 'https://maps.app.goo.gl/AbC123');
+  await page.getByRole('button', { name: 'Convidar a galera' }).click();
+  const zap = decodeURIComponent(await sheet(page).getByRole('link', { name: 'Enviar no WhatsApp' }).getAttribute('href'));
+  for (const t of [zap, await page.locator('.bubble').textContent()]) {
+    expect(t).toContain('Quadra da praça');
+    expect(t).toContain('Confirme e veja o endereço no app: https://exemplo/?c=x&j=emeu');
+    expect(t).not.toMatch(/Rua A|maps/);
+  }
+  await expect(sheet(page)).toContainText('O endereço não vai na mensagem: só quem entra vê.');
+  await sheet(page).getByRole('button', { name: 'Fechar' }).click();
+  await page.getByRole('button', { name: '← Jogos' }).click();
+  await page.getByRole('button', { name: /Vôlei do Org/ }).click(); // sem endereço, não promete nenhum
+  await page.getByRole('button', { name: 'Convidar a galera' }).click();
+  await expect(page.locator('.bubble')).toContainText('Confirme no app: https://exemplo');
+});
+
+test('endereço: quem só joga também acha fácil, com o aviso do grupo no campo', async ({ page }) => {
+  await abre(page, false, COM_RUA);
+  await page.getByRole('button', { name: /Racha da Bia/ }).click();
+  await expect(page.getByRole('link', { name: 'Abrir no mapa' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Editar jogo' }).click();
+  await expect(page.locator('#evf .dica')).toContainText('evite o de casa: todo o grupo vê.');
+});
+
+for (const adm of [true, false])
+  test(`endereço de jogo antigo: ${adm ? 'quem organiza apaga no banco, sem mexer no resto' : 'quem só joga não grava nada'}`, async ({ page }) => {
+    const velho = { ...jogo('evelho', 'Velho', 4), rep: false, date: '2020-01-01', addr: 'Rua A, 10', pix: 'a@b.co' }, semanal = { ...jogo('esem', 'Semanal', 4), addr: 'Rua B, 20' };
+    const admins = adm ? ['u-org', 'u-eu'] : ['u-org'], dados = { ...DADOS, evs: [velho, semanal] };
+    const g = { nome: 'Vôlei', dono: 'u-org', admins, membros: ['u-org', 'u-eu'], perfis: { 'u-org': { nome: 'Org', pid: 1 }, 'u-eu': { nome: 'Bia', pid: 2 } }, convite: 'x', dados };
+    await abreNuvem(page, '/', { 'usuarios/u-eu': { grupos: ['g1'], atual: 'g1', nomes: { g1: 'Vôlei' }, termos: { v: TERMOS } }, 'grupos/g1': g }, { uid: 'u-eu', displayName: 'Bia', email: '' });
+    await expect(page.locator('.ecard')).toHaveCount(2);
+    const gravou = await page.evaluate(() => GRAVOU.filter(x => x[0] === 'transacao'));
+    if (adm) expect(gravou[0]).toEqual(['transacao', 'grupos/g1', { 'dados.evs': [{ ...velho, addr: '' }, semanal] }]);
+    else expect(gravou).toEqual([]);
+  });
