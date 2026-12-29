@@ -236,7 +236,7 @@ window.addEventListener('qfcloud',ev=>{
   const C=QF(),t=ev.detail.type;
   const out=C.status==='signedOut'||C.status==='noGroup';
   if(C.status!=='signedOut')aceito=false;
-  if(t==='data'){inGroup=true;invited=false;askAccount(false);localStorage.setItem('quemfica.grupo','1');applyCloud();apagaEnderecos();novidades();renovaPush();if(autoDia()){save();render()}autoAddVisitor();openLinked()}
+  if(t==='data'){inGroup=true;invited=false;askAccount(false);localStorage.setItem('quemfica.grupo','1');applyCloud();apagaEnderecos();apagaPix();novidades();renovaPush();if(autoDia()){save();render()}autoAddVisitor();openLinked()}
   else if(out){
     if(inGroup)useDevice();else localStorage.removeItem('quemfica.grupo');
     if(C.status==='noGroup')invited=false;
@@ -562,18 +562,19 @@ function faltaAceite(){
    barra(id, id...) para no primeiro campo com palavrão: avisa embaixo, põe o foco nele, mantém o texto e devolve true.
    Campo novo de texto num formulário: é só pôr o id em TEXTOS. */
 const POSICOES=Object.keys(SP).map(k=>'pf-p-'+k);
-const TEXTOS={an:['an-n'],gf:['gf-n'],nk:['nk-n'],evf:['ef-n','ef-loc','ef-addr'],hf:['hf-t'],vf:['vf-n'],gst:['gst-n'],pf:['pf-n',...POSICOES],mef:POSICOES};
+const TEXTOS={an:['an-n'],gf:['gf-n'],nk:['nk-n'],evf:['ef-n','ef-loc','ef-addr','ef-pixn','ef-pixc'],hf:['hf-t'],vf:['vf-n'],gst:['gst-n'],pf:['pf-n',...POSICOES],mef:POSICOES};
 // campo cheio: a última palavra pode estar cortada (Santos Cunha vira Santos Cu), então não conta
 const cabe=c=>c.maxLength>0&&c.value.length>=c.maxLength?c.value.replace(/\s+\S+$/,''):c.value;
 // endereço: não conta o link do Maps (não aparece na tela e tem letras ao acaso), número e código de lote (P1-C4) nem Crl. de coronel
-const lido=c=>c.id==='ef-addr'?addrTxt({addr:cabe(c)}).replace(/\b[a-z]?\d+\b|\bcrl\./gi,' nº '):cabe(c);
+// nome e cidade do Pix: jogo sem custo esconde os campos e não salva o que ficou neles
+const lido=c=>/^ef-pix/.test(c.id)&&$('ef-pay').value==='free'?'':c.id==='ef-addr'?addrTxt({addr:cabe(c)}).replace(/\b[a-z]?\d+\b|\bcrl\./gi,' nº '):cabe(c);
 function barra(...ids){
   const i=window.QF_PALAVRAO&&ids.map($).find(c=>c&&QF_PALAVRAO(lido(c)));if(!i)return false;
   const eid=i.id+'-feio',spp=i.closest('.spp'),dono=i.closest('form,.evf:not(.in)');
   if(spp&&spp.hidden)document.querySelector(`[data-act="pfsp:${spp.dataset.k}"]`).click(); // a posição é de outro esporte: mostra
   if(dono)dono.querySelectorAll('.explain[role=alert]').forEach(p=>p.textContent=''); // aviso de uma tentativa anterior
   let p=$(eid);
-  if(!p){p=document.createElement('p');p.id=eid;p.className='erro w';p.setAttribute('role','alert');const l=i.closest('label');if(l)l.after(p);else i.form.append(p);
+  if(!p){p=document.createElement('p');p.id=eid;const l=i.closest('label');p.className='erro w'+(l&&l.matches('.cpix')?' cpix':'');p.setAttribute('role','alert');if(l)l.after(p);else i.form.append(p);
     i.addEventListener('input',()=>{p.remove();i.classList.remove('feio');i.removeAttribute('aria-invalid');i.removeAttribute('aria-describedby')},{once:true})}
   p.textContent='Troque essa palavra: o Quem Fica é pra todas as idades.';
   i.classList.add('feio');i.setAttribute('aria-invalid','true');i.setAttribute('aria-describedby',eid);
@@ -916,7 +917,7 @@ function openEvForm(o){
     <label class="w">Cobrança<select id="ef-pay"><option value="free">Sem custo (quadra pública ou já paga)</option><option value="per">Por jogo, cada um paga</option><option value="mensal">Mensalistas + avulsos</option></select></label>
     <label class="cpay">Avulso (R$)<input id="ef-val" inputmode="decimal" value="15,00"></label>
     <label class="cmen">Mensalidade (R$)<input id="ef-mval" inputmode="decimal" value="60,00"></label>
-    <label class="w cpix">Chave Pix de quem recebe <small>(opcional)</small><input id="ef-pix" maxlength="77" placeholder="CPF, e-mail, celular com +55 ou aleatória" autocomplete="off"></label>
+    <label class="w cpix">Chave Pix de quem recebe <small>(opcional)</small><input id="ef-pix" maxlength="77" placeholder="CPF, e-mail, celular com +55 ou aleatória" autocomplete="off"><small class="dica">${inGroup?'O grupo todo pode ver a chave. A aleatória é a mais discreta':'A chave aleatória é a mais discreta'}: não mostra CPF, celular nem e-mail.<span class="once"> A chave é apagada depois do jogo, quando todos pagarem, ou em 30 dias.</span></small></label>
     <label class="cpix">Nome de quem recebe<input id="ef-pixn" maxlength="25" placeholder="Como está no banco" autocomplete="off"></label>
     <label class="cpix">Cidade<input id="ef-pixc" maxlength="15" placeholder="Ex.: Fortaleza" autocomplete="off"></label>
     <label>Desistir até<select id="ef-prazo"><option value="0">A hora do jogo</option><option value="2">2h antes</option><option value="6" selected>6h antes</option><option value="24">1 dia antes</option></select></label>
@@ -1157,6 +1158,23 @@ function apagaEnderecos(){
   if(apagando||!C.limpaEnderecos||!C.isAdmin()||!((C.core||{}).evs||[]).some(enderecoVencido))return;
   apagando=true;C.limpaEnderecos(enderecoVencido).catch(e=>console.error(e)).finally(()=>{apagando=false}); // sem internet, tenta de novo na próxima vez
 }
+/* Pix de jogo de "Uma vez": chave, nome e cidade são apagados a partir do dia seguinte, se todo mundo da lista estiver como Pago,
+   ou 30 dias depois. r = respostas daquele jogo, ps = jogadores: no grupo, vêm do servidor na hora de apagar. */
+const SEMPIX={pix:'',pixn:'',pixc:''};
+const pixPassou=e=>!!(e.pix||e.pixn||e.pixc)&&!e.rep&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&e.date<today();
+function todosPagaram(e,r,ps){
+  const {conf}=lista(e,r,ps),pago=p=>e.pay==='mensal'&&p.mensal?p.mok:(e.paid||{})[p.id]==='ok';
+  return conf.length>0&&conf.every(id=>pago(ps.find(p=>p.id===id)));
+}
+const pixVencido=(e,r,ps)=>pixPassou(e)&&(passou30(e)||todosPagaram(e,r,ps));
+/* no banco do grupo, uma vez por abertura e não a cada mudança: marcou Pago por engano, ainda dá tempo de desmarcar */
+let pixVisto='';
+function apagaPix(){
+  const C=QF(),gid=C.gid;
+  if(pixVisto===gid||!C.limpaPix||!C.isAdmin())return;
+  pixVisto=gid;if(!((C.core||{}).evs||[]).some(pixPassou))return;
+  C.limpaPix(pixPassou,pixVencido,SEMPIX).catch(e=>{console.error(e);if(pixVisto===gid)pixVisto=''}); // sem internet, tenta de novo na próxima vez
+}
 function payTxt(e){return e.pay==='free'?'Sem custo':e.pay==='per'?brl(e.val)+' por pessoa':'Mensalistas '+brl(e.mval)+'/mês · avulso '+brl(e.val)}
 function payOf(e,pid){
   if(e.pay==='free')return null;
@@ -1181,12 +1199,23 @@ function pixKey(k){
   if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(k)||/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(k))return k.toLowerCase();
   return null;
 }
+/* chave escondida em parte. O pedaço do CPF que aparece é um dos que o banco também mostra, pra dar pra comparar */
+function pixMask(k){
+  k=String(k||'');
+  if(/^\d{11}$/.test(k))return'***.***.'+k.slice(6,9)+'-**';
+  if(/^\d{14}$/.test(k))return'**.***.'+k.slice(5,8)+'/'+k.slice(8,12)+'-**';
+  if(/^\+55\d{10,11}$/.test(k))return'+55 ('+k.slice(3,5)+') *****-'+k.slice(-4);
+  if(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(k))return'aleatória, final '+k.slice(-4);
+  const [u,d]=k.split('@');return d?(u.length>2?u[0]:'')+'***@'+d:'***';
+}
 const pixVal=(e,pid)=>e.pay==='mensal'&&P(pid).mensal?e.mval:e.val;
 function openPix(e){
   const pid=QF().myPid(),v=pixVal(e,pid);
-  openSheet('Pagar com Pix',`<h3>Pagar com Pix</h3><p>${e.pay==='mensal'&&P(pid).mensal?'Mensalidade':'Valor'}: <b>${brl(v)}</b> pra ${esc(e.pixn)}<br>Chave: ${esc(e.pix)}</p>
+  openSheet('Pagar com Pix',`<h3>Pagar com Pix</h3><p>${e.pay==='mensal'&&P(pid).mensal?'Mensalidade':'Valor'}: <b>${brl(v)}</b> pra ${esc(e.pixn)}<br>Chave: ${esc(pixMask(e.pix))}</p>
   <p class="explain">Toque em Copiar Pix, abra o app do seu banco, escolha Pix copia e cola e cole o código.</p>
-  <textarea id="pixcode" class="pixcode" readonly rows="4" aria-label="Código Pix copia e cola">${esc(pixCode(e.pix,e.pixn,e.pixc,v))}</textarea>
+  <p class="note"><span><b>Antes de pagar, confira no banco:</b> o nome ${esc(e.pixn)} e o valor ${brl(v)}. Se vier diferente, não pague e avise o grupo.</span></p>
+  <p class="erro" id="pix-e" role="alert"></p>
+  <details class="more" id="pixver"><summary>Ver o código inteiro</summary><textarea id="pixcode" class="pixcode" readonly rows="4" aria-label="Código Pix copia e cola">${esc(pixCode(e.pix,e.pixn,e.pixc,v))}</textarea></details>
   <div class="grid2"><button class="btn lime" data-act="pixcopy">Copiar Pix</button><button class="btn" data-act="pixok:${e.id}">Já paguei</button></div>
   <button class="btn dark" style="width:100%;margin-top:8px" data-act="close">Fechar</button>`);
 }
@@ -1201,13 +1230,15 @@ const occ=e=>e.id+'@'+ymd(nextDate(e));
 const isCx=e=>(e.cx||[]).includes(ymd(nextDate(e)));
 const cxTxt=e=>`Aviso: o ${e.n} de ${DOWL[nextDate(e).getDay()]}, ${dmy(nextDate(e))}, foi cancelado.${e.rep?' Semana que vem tem de novo.':''}`;
 function presOf(e){return (S.pres&&S.pres[occ(e)])||{}}
-function derive(e){
-  const L=Object.entries(presOf(e)).map(([pid,v])=>({pid:+pid,s:v.s,at:v.at||0})).filter(x=>S.players.some(p=>p.id===x.pid)).sort((a,b)=>a.at-b.at);
+function derive(e){Object.assign(e,lista(e,presOf(e),S.players))}
+/* r = respostas da ocorrência, ps = jogadores */
+function lista(e,r,ps){
+  const L=Object.entries(r).map(([pid,v])=>({pid:+pid,s:v.s,at:v.at||0})).filter(x=>ps.some(p=>p.id===x.pid)).sort((a,b)=>a.at-b.at);
   const vai=L.filter(x=>x.s==='vai').map(x=>x.pid);
   const lim=e.vagas>0?e.vagas:1e9;
   let conf=vai.slice(0,lim);
-  if(e.pay==='mensal'&&vai.length>lim){const keep=new Set([...vai.filter(id=>P(id).mensal),...vai.filter(id=>!P(id).mensal)].slice(0,lim));conf=vai.filter(id=>keep.has(id))}
-  e.conf=conf;e.wait=vai.filter(id=>!conf.includes(id));e.no=L.filter(x=>x.s==='nao').map(x=>x.pid);
+  if(e.pay==='mensal'&&vai.length>lim){const men=id=>ps.find(p=>p.id===id).mensal,keep=new Set([...vai.filter(men),...vai.filter(id=>!men(id))].slice(0,lim));conf=vai.filter(id=>keep.has(id))}
+  return{conf,wait:vai.filter(id=>!conf.includes(id)),no:L.filter(x=>x.s==='nao').map(x=>x.pid)};
 }
 function setPres(e,pid,st,late){
   const k=occ(e);S.pres=S.pres||{};const r=S.pres[k]=S.pres[k]||{};
@@ -1424,7 +1455,8 @@ document.addEventListener('click',ev=>{
     case'evdelok':closeSheet();if(!member())presKeys(x).forEach(k=>{for(const pid in S.pres[k]){const p=S.players.find(p=>p.id===+pid);if(p&&temFalta(k,pid))p.furos=(p.furos||0)+1}});S.evs=S.evs.filter(e=>e.id!==x);if(S.live===x)S.live=null;evSync(x,null,presKeys(x));S.evOpen=null;break;
     case'evedit':openEvForm(evById(x));return;
     case'pix':{const e=evById(x);if(e&&e.pix)openPix(e);return}
-    case'pixcopy':{const t=$('pixcode');t.select();try{navigator.clipboard.writeText(t.value).catch(()=>{})}catch(err){}el.textContent='Copiado ✓';return}
+    case'pixcopy':{const t=$('pixcode'),falhou=()=>{if(!t.isConnected)return;$('pixver').open=true;$('pix-e').textContent='Não deu pra copiar. Selecione o código abaixo e copie.';t.focus();t.select()};
+      try{navigator.clipboard.writeText(t.value).then(()=>{el.textContent='Copiado ✓';if(t.isConnected)$('pix-e').textContent=''},falhou)}catch(err){falhou()}return}
     case'pixok':{const e=evById(x),pid=QF().myPid();if(!e||!pid)break;const k=occ(e),r=(S.pres||{})[k]||{};if(!r[pid])break;
       r[pid]={...r[pid],pg:1};QF().pres(k,pid,r[pid]);closeSheet();S.toast='Pronto, avisamos que você pagou. Quem organiza confere e marca como pago.';break}
     case'paytog':{const e=evById(x),id=+y;if(!e)break;const st=payOf(e,id);if(!st)break;if(st[0]==='atraso')P(id).mok=true;else if(st[0]!=='mensal'){e.paid=e.paid||{};e.paid[id]=st[0]==='ok'?'':'ok'}break}
@@ -1614,7 +1646,7 @@ setInterval(()=>{const c=$('clk');if(c&&S.clk.run){c.textContent=fmt(clockLeft()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&(!inGroup||ready())&&autoDia()){save();render()}});
 function start(){
   S=load()||emptyState();S.tab='agenda';S.evOpen=null;
-  const vencido=(S.evs||[]).some(enderecoVencido);migrate();if(!inGroup&&(autoDia()||vencido))save();
+  const vencido=(S.evs||[]).some(e=>enderecoVencido(e)||pixPassou(e));migrate();if(!inGroup&&(autoDia()||vencido))save();
   if(sessionStorage.getItem(TCHAU)){sessionStorage.removeItem(TCHAU);S.toast='Pronto, sua conta foi excluída.'}
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
@@ -1650,6 +1682,8 @@ function migrate(){
   S.players.forEach(p=>{if(p.furos===undefined){p.furos=0;p.mok=true}});
   if(!S.pres){S.pres={};const t=Date.now()-1e6;S.evs.forEach(e=>{const r={};let i=0;(e.conf||[]).concat(e.wait||[]).forEach(id=>{r[id]={s:'vai',at:t+i++}});(e.no||[]).forEach(id=>{r[id]={s:'nao',at:t+i++}});if(i)S.pres[occ(e)]=r;delete e.conf;delete e.wait;delete e.no})}
   limpa();S.evs.forEach(derive);
+  // no grupo, o de quem já pagou só sai pelo apagaPix(): aqui tiraria da tela logo depois de marcar o último Pago
+  S.evs.forEach(e=>{if(pixPassou(e)&&passou30(e)||!inGroup&&pixVencido(e,presOf(e),S.players))Object.assign(e,SEMPIX)});
 }
 /* Voltar do Android e do navegador: fecha o modal, sai do jogo aberto, volta pra Agenda; na Agenda deixa sair. */
 history.replaceState({qf:0},'');history.pushState({qf:1},'');

@@ -310,3 +310,27 @@ test('visitante: Meu nome barra', async ({ page }) => {
   await tenta(page, '#nk-n', sheet(page).getByRole('button', { name: 'Salvar' }), 'Bibi');
   expect(await calls(page)).toEqual([]);
 });
+
+test('Pix: nome e cidade barram; a chave não passa pelo filtro, e jogo sem custo não trava', async ({ page }) => {
+  await semConta(page);
+  await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+  await page.getByRole('button', { name: 'Editar jogo' }).click();
+  const salvar = sheet(page).getByRole('button', { name: 'Salvar' }), ev = async () => (await state(page)).evs[0];
+  await page.locator('#ef-pay').selectOption('per');
+  await page.locator('#ef-pix').fill('puta@exemplo.com');
+  await page.locator('#ef-pixc').fill('Ponta Porã');
+  await tenta(page, '#ef-pixn', salvar, 'João Pinto do Rego Cunha');
+  await tenta(page, '#ef-pixc', salvar, 'Cubatão');
+  await salvar.click();
+  expect(await ev()).toMatchObject({ pix: 'puta@exemplo.com', pixn: 'João Pinto do Rego Cunha', pixc: 'Cubatão' });
+
+  await page.getByRole('button', { name: 'Editar jogo' }).click();
+  await page.locator('#ef-pixn').fill(FEIO);
+  await salvar.click();
+  await barrou(page, '#ef-pixn');
+  await page.locator('#ef-pay').selectOption('free'); // esconde os campos, e o aviso vai junto
+  await expect(page.locator('#ef-pixn-feio')).toBeHidden();
+  await salvar.click();
+  await expect(sheet(page)).toBeHidden();
+  expect(await ev()).toMatchObject({ pay: 'free', pix: '', pixn: '', pixc: '' });
+});
