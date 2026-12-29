@@ -29,6 +29,29 @@
 - **Aviso quando abre vaga** ou o jogo é desmarcado: feito. Faixa "Novidades" na Agenda (sem servidor) + push pronto no código, falta ligar (chave Web Push, plano Blaze, publicar `functions/`; ver FIREBASE.md).
 - **Mais esportes** e regras por esporte (sets, tie-break).
 
+## Versão 2 (guardada, ainda não começou)
+
+O novo design está em [prototipo/v2.html](../prototipo/v2.html). Abra o arquivo no navegador: dá pra jogar de verdade, com nomes inventados.
+
+**Já está no protótipo**
+
+- Painel de cor no topo, com a faixa da semana. O dia escolhido veste a cor do esporte.
+- A plaquinha do logo como contador: quem vai, quem chegou e o placar.
+- Quadra, placar, letra, som e animação próprios de cada esporte. Laranja e azul são sempre os times.
+- Quatro passos no jogo: Quem vai, Chegou, Times e Placar.
+- **Times de quantos?**, com opções prontas por esporte ou de 1 a 11 na mão.
+- **Como se joga**: como conta ponto, o que é falta e o combinado do grupo.
+- Cartão do dia, com o destaque e o ranking.
+
+**Falta fazer**
+
+- Levar o design pro app, com login, grupo ao vivo e as permissões de hoje. No protótipo não tem nada disso.
+- Conferir os textos de Como se joga nos livros de regras, principalmente futevôlei e society.
+- Mandar o cartão do dia como imagem. Hoje vai só o texto.
+- Guardar as letras no próprio app. O protótipo usa o Google Fonts.
+- Página pública e primeiro acesso guiado.
+- Testar num celular de verdade, principalmente o som.
+
 ## Fora do escopo por enquanto
 
 - App nas lojas (App Store e Play Store). O PWA cobre os dois. O Capacitor está no histórico do git se precisar.
