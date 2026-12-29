@@ -368,6 +368,9 @@ body.noscore [data-act="moeda"]{display:none}
 #ac[aria-invalid=true]{outline:3px solid var(--ld9);outline-offset:2px}
 .erro{margin:0;font-size:14px;font-weight:600;color:var(--ld9)}
 .erro:empty{display:none}
+form.add .erro{grid-column:1/-1}
+.sheet p.erro{color:var(--ld9)}
+#app input.feio{outline:3px solid var(--ld9);outline-offset:2px}
 
 /* política de privacidade e termos de uso (privacidade.html, termos.html) */
 .doc{max-width:640px;margin-inline:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(40px + env(safe-area-inset-bottom,0px));overflow-wrap:break-word}

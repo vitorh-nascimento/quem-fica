@@ -45,6 +45,7 @@ web/                 o app (é isso que vai pro ar)
   styles.css         visual
   app.js             toda a lógica
   movimento.js       animações e sons
+  palavroes.js       filtro de palavrões
   cloud.js           login Google e sincronização (Firebase)
   firebase-config.js configuração pública do Firebase (null = sem conta)
   sw.js              service worker (offline)

@@ -558,6 +558,23 @@ function faltaAceite(){
   const c=$('ac');if(c.checked)return false;
   c.setAttribute('aria-invalid','true');$('ac-e').textContent='Marque a caixa pra continuar.';c.focus();return true;
 }
+/* palavrão: a lista e o filtro ficam em palavroes.js; sem ele, o app salva normalmente.
+   barra(id, id...) para no primeiro campo com palavrão: avisa embaixo, põe o foco nele, mantém o texto e devolve true.
+   Campo novo de texto num formulário: é só pôr o id em TEXTOS. */
+const POSICOES=Object.keys(SP).map(k=>'pf-p-'+k);
+const TEXTOS={an:['an-n'],gf:['gf-n'],nk:['nk-n'],evf:['ef-n','ef-loc'],hf:['hf-t'],vf:['vf-n'],gst:['gst-n'],pf:['pf-n',...POSICOES],mef:POSICOES};
+function barra(...ids){
+  const i=window.QF_PALAVRAO&&ids.map($).find(c=>c&&QF_PALAVRAO(c.value));if(!i)return false;
+  const eid=i.id+'-feio',spp=i.closest('.spp'),dono=i.closest('form,.evf:not(.in)');
+  if(spp&&spp.hidden)document.querySelector(`[data-act="pfsp:${spp.dataset.k}"]`).click(); // a posição é de outro esporte: mostra
+  if(dono)dono.querySelectorAll('.explain[role=alert]').forEach(p=>p.textContent=''); // aviso de uma tentativa anterior
+  let p=$(eid);
+  if(!p){p=document.createElement('p');p.id=eid;p.className='erro w';p.setAttribute('role','alert');const l=i.closest('label');if(l)l.after(p);else i.form.append(p);
+    i.addEventListener('input',()=>{p.remove();i.classList.remove('feio');i.removeAttribute('aria-invalid');i.removeAttribute('aria-describedby')},{once:true})}
+  p.textContent='Troque essa palavra: o Quem Fica é pra todas as idades.';
+  i.classList.add('feio');i.setAttribute('aria-invalid','true');i.setAttribute('aria-describedby',eid);
+  i.focus();p.scrollIntoView({block:'nearest'});return true;
+}
 const first=n=>esc(String(n||'').split(' ')[0]);
 function localCount(){const L=load();return L&&L.players&&L.players.length?{p:L.players.length,e:(L.evs||[]).length}:null}
 function vGate(){
@@ -1322,10 +1339,10 @@ document.addEventListener('click',ev=>{
       S.tab='agenda';closeSheet();render();return}
     case'gocloud':askAccount(true);render();return;
     case'reload':location.reload();return;
-    case'join':el.disabled=true;QF().join({nome:(($('vn')||{}).value||'').trim()});return;
+    case'join':if(barra('vn'))return;el.disabled=true;QF().join({nome:(($('vn')||{}).value||'').trim()});return;
     case'marcar':QF().takeScore().then(()=>{S.toast='Agora é você que marca o placar.';render()}).catch(e=>{console.error(e);S.toast='Não deu pra assumir o placar. Confira a internet.';render()});return;
     case'vprom':{const p=P(+x);if(!p)return;const u=ownerOfPid(p.id);delete p.v;delete p.vev;delete p.d;if(u&&QF().promote)QF().promote(u).catch(console.error);closeSheet();S.toast=esc(p.n)+' agora é da galera.';save();render();return}
-    case'joinjogo':el.disabled=true;QF().join({visitante:true,jogo:sessionStorage.getItem(JOGO)||'',d:today(),nome:(($('vn')||{}).value||'').trim()});return;
+    case'joinjogo':if(barra('vn'))return;el.disabled=true;QF().join({visitante:true,jogo:sessionStorage.getItem(JOGO)||'',d:today(),nome:(($('vn')||{}).value||'').trim()});return;
     case'nojoin':sessionStorage.removeItem(JOGO);QF().declineInvite();return;
     case'grps':{const C=QF(),gs=C.grupos||[];openSheet('Meus grupos',`<h3>Meus grupos</h3><ul class="list ci">${gs.map(g=>`<li><button class="mk ${g===C.gid?'vai':''}" data-act="grp:${g}"><span>${esc((C.nomes||{})[g]||'Grupo')}</span><em>${g===C.gid?'Aberto':''}</em></button></li>`).join('')}</ul><button class="btn dark" style="width:100%;margin-top:12px" data-act="newgrp">Criar outro grupo</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Fechar</button>`);return}
     case'grp':closeSheet();if(x!==QF().gid){askedPick=false;novas=[];QF().switchGroup(x)}return;
@@ -1504,6 +1521,7 @@ document.addEventListener('change',ev=>{
   aceito=ev.target.checked;ev.target.removeAttribute('aria-invalid');$('ac-e').textContent='';
 });
 document.addEventListener('submit',ev=>{
+  if(barra(...(TEXTOS[ev.target.id]||[]))){ev.preventDefault();return}
   if(ev.target.id==='an'){ev.preventDefault();const n=$('an-n').value.trim();if(!n){$('an-e').textContent='Escreva seu nome pra galera saber quem vai.';$('an-n').focus();return}
     $('an-e').textContent='';if(faltaAceite())return;
     ev.target.querySelector('button').disabled=true;QF().signInAnon({nome:n,jogo:sessionStorage.getItem(JOGO)||'',d:today()},true);return}

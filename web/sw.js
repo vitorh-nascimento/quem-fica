@@ -1,9 +1,9 @@
 /* Quem Fica: funciona sem internet.
    Com internet, os arquivos vêm sempre atualizados; sem ela, vêm do cache.
    Ao mudar a lista abaixo, suba VERSION. */
-const VERSION = 'qf-v34';
+const VERSION = 'qf-v35';
 const SHELL = [
-  '/', '/index.html', '/privacidade', '/termos', '/guia', '/styles.css', '/app.js', '/movimento.js', '/cloud.js', '/firebase-config.js', '/manifest.webmanifest',
+  '/', '/index.html', '/privacidade', '/termos', '/guia', '/styles.css', '/app.js', '/movimento.js', '/palavroes.js', '/cloud.js', '/firebase-config.js', '/manifest.webmanifest',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
   '/fonts/barlow-latin-400-normal.woff2', '/fonts/barlow-latin-500-normal.woff2',
   '/fonts/barlow-latin-600-normal.woff2', '/fonts/barlow-latin-700-normal.woff2',
