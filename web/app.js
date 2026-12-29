@@ -53,7 +53,7 @@ const COMO={
       ['Levantar o pé ou a sola perto de alguém','É perigoso, mesmo sem encostar.'],
       ['Recuar pro goleiro pegar com a mão','Ele não pode pegar a bola que um colega passou de propósito. De cabeça, pode.']],
     pena:'Depois da falta: o outro time cobra. Se alguém empurrou, derrubou, deu carrinho ou usou a mão dentro da própria área, é pênalti. Recuo pro goleiro e pé alto sem encostar não são pênalti.',
-    muda:['No campo e no futsal',['Lateral: no campo é com as mãos. No futsal é com o pé.','Escanteio: nos dois é com o pé.','Impedimento: só existe no campo.','Carrinho: nos dois, só é falta se atingir alguém ou for perigoso.','Goleiro no futsal: depois de soltar a bola, só pode receber de novo no próprio lado da quadra se o outro time encostar nela.']]},
+    muda:['No campo e no futsal',['Lateral: no campo é com as mãos. No futsal é com o pé.','Escanteio: nos dois é com o pé.','Impedimento: só existe no campo.','Carrinho: nos dois, só é falta se atingir alguém ou for perigoso.','Recuo: nos dois, o goleiro só não pode pegar com a mão a bola que um colega passou com o pé ou cobrou no lateral.','Goleiro no futsal: depois de soltar a bola, só pode receber de novo no próprio lado da quadra se o outro time encostar nela.']]},
   basquete:{
     lances:[
       ['O outro time encostou por último e a bola saiu','Bola nossa.',''],
@@ -81,7 +81,7 @@ const COMO={
       ['Dar 4 toques','O máximo é 3 por time.'],
       ['Tocar duas vezes seguidas','A mesma pessoa não pode, a não ser logo depois de bloquear.'],
       ['Prender ou carregar a bola','O toque precisa ser rápido.'],
-      ['Encostar na rede','É falta mesmo longe da bola. Só o cabelo não conta.'],
+      ['Encostar na rede','É falta mesmo longe da bola. Não conta se foi só o cabelo ou se a bola empurrou a rede em você.'],
       ['Errar o saque','É com o pé, com a bola na areia, atrás da linha do fundo.'],
       ['Bloquear o saque','O bloqueio só vale nos ataques.']],
     pena:'Depois da falta: 1 ponto e o saque pro outro time.'}

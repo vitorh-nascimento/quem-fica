@@ -95,6 +95,23 @@ test('regras da casa: só as do esporte, com o aviso, e o texto não vira códig
   await expect(sheet(page)).toContainText('O grupo ainda não combinou nenhuma.');
 });
 
+test('sem conta: a regra da casa escrita em Regras aparece na página', async ({ page }) => {
+  await page.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.QF_FIREBASE=null' }));
+  await page.route('https://www.gstatic.com/**', r => r.abort());
+  await page.goto('/');
+  await page.locator('[data-act="demo"]').first().click();
+  await page.locator('[data-act="demook"]').click();
+  await page.locator('[data-act="tab:agenda"]').click();
+  await page.getByRole('button', { name: /Vôlei na areia/ }).click();
+  await passo(page, 'regras');
+  await page.locator('#hf-t').fill('Quem erra o saque busca a bola');
+  await page.getByRole('button', { name: 'Adicionar' }).click();
+  await abreComo(page);
+  await expect(sheet(page)).toContainText('Veja as regras da casa no fim.');
+  await expect(sheet(page).getByText('Quem erra o saque busca a bola')).toBeVisible();
+  await expect(sheet(page)).not.toContainText('ainda não combinou nenhuma');
+});
+
 for (const tema of ['light', 'dark'])
   test(`celular, tema ${tema}: cabe na tela`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: tema, reducedMotion: 'reduce' });
