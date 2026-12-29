@@ -46,6 +46,7 @@ Celular (Safari / Chrome)
 | `styles.css` | Visual. Cores claras e escuras em variáveis CSS (`--ld*`), sem `light-dark()`, pra funcionar no iOS 16. |
 | `app.js` | Estado, regras, telas e eventos. Detalhes abaixo. |
 | `movimento.js` | Animações e sons. O `app.js` chama `gesto(nome, detalhe)` depois de um toque. Sem este arquivo, o app funciona igual. O som é gerado no navegador (Web Audio) e a escolha do botão **Som** fica só no aparelho. |
+| `palavroes.js` | Filtro de palavrões: a lista e a função `QF_PALAVRAO(texto)`. No `app.js`, `barra()` avisa ao lado do campo, e `TEXTOS` diz quais campos cada formulário confere. Roda só no aparelho; as regras do Firestore não barram palavrão. |
 | `cloud.js` | Módulo que liga o Firebase: login, grupo, convite, membros e sincronização. Expõe `window.QF_CLOUD` e avisa o `app.js` pelo evento `qfcloud`. |
 | `firebase-config.js` | Configuração pública do projeto Firebase. `null` = modo sem conta. Ver [FIREBASE.md](FIREBASE.md). |
 | `sw.js` | Service worker: busca a versão nova na rede e usa o cache quando não há internet. |
