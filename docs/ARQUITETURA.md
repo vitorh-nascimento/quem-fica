@@ -128,6 +128,8 @@ Jogo criado por organizador não tem `by`, então o Pix dele não é apagado soz
 - `cloud.js` escuta o grupo, os dias e as presenças (`onSnapshot`) e o `app.js` remonta `S` a partir disso.
 - Quando o organizador salva, `cloud.js` compara com o último envio e grava só o que mudou.
 - Excluir um jogo (ou mudar o dia dele) apaga também os documentos de `presencas` daquela ocorrência (`dropPres` / `saveEv`).
+- Endereço de jogo de "Uma vez" é apagado 30 dias depois. `migrate()` tira do que está na tela; no banco, o app de quem organiza chama `limpaEnderecos` ao abrir, numa transação que lê do servidor. Não há servidor nosso: se ninguém que organiza abrir o app, o endereço continua no banco.
+- O convite do grupo não leva endereço nem link do Maps (`inviteTxt`). Todo membro, inclusive visitante, ainda lê todos os jogos no banco. Separar o endereço por jogo não basta: o visitante escolhe o jogo dele (`perfis[uid].jogo`) e o mesmo link serve pra qualquer jogo. Precisa de um convite por jogo.
 - O cache do Firestore guarda tudo no aparelho: sem internet o app abre e as mudanças sobem quando a conexão volta.
 - Login: popup no computador, redirecionamento no celular e no app instalado.
 

@@ -236,7 +236,7 @@ window.addEventListener('qfcloud',ev=>{
   const C=QF(),t=ev.detail.type;
   const out=C.status==='signedOut'||C.status==='noGroup';
   if(C.status!=='signedOut')aceito=false;
-  if(t==='data'){inGroup=true;invited=false;askAccount(false);localStorage.setItem('quemfica.grupo','1');applyCloud();novidades();renovaPush();if(autoDia()){save();render()}autoAddVisitor();openLinked()}
+  if(t==='data'){inGroup=true;invited=false;askAccount(false);localStorage.setItem('quemfica.grupo','1');applyCloud();apagaEnderecos();novidades();renovaPush();if(autoDia()){save();render()}autoAddVisitor();openLinked()}
   else if(out){
     if(inGroup)useDevice();else localStorage.removeItem('quemfica.grupo');
     if(C.status==='noGroup')invited=false;
@@ -562,9 +562,11 @@ function faltaAceite(){
    barra(id, id...) para no primeiro campo com palavrão: avisa embaixo, põe o foco nele, mantém o texto e devolve true.
    Campo novo de texto num formulário: é só pôr o id em TEXTOS. */
 const POSICOES=Object.keys(SP).map(k=>'pf-p-'+k);
-const TEXTOS={an:['an-n'],gf:['gf-n'],nk:['nk-n'],evf:['ef-n','ef-loc'],hf:['hf-t'],vf:['vf-n'],gst:['gst-n'],pf:['pf-n',...POSICOES],mef:POSICOES};
+const TEXTOS={an:['an-n'],gf:['gf-n'],nk:['nk-n'],evf:['ef-n','ef-loc','ef-addr'],hf:['hf-t'],vf:['vf-n'],gst:['gst-n'],pf:['pf-n',...POSICOES],mef:POSICOES};
 // campo cheio: a última palavra pode estar cortada (Santos Cunha vira Santos Cu), então não conta
-const lido=c=>c.maxLength>0&&c.value.length>=c.maxLength?c.value.replace(/\s+\S+$/,''):c.value;
+const cabe=c=>c.maxLength>0&&c.value.length>=c.maxLength?c.value.replace(/\s+\S+$/,''):c.value;
+// endereço: não conta o link do Maps (não aparece na tela e tem letras ao acaso), número e código de lote (P1-C4) nem Crl. de coronel
+const lido=c=>c.id==='ef-addr'?addrTxt({addr:cabe(c)}).replace(/\b[a-z]?\d+\b|\bcrl\./gi,' nº '):cabe(c);
 function barra(...ids){
   const i=window.QF_PALAVRAO&&ids.map($).find(c=>c&&QF_PALAVRAO(lido(c)));if(!i)return false;
   const eid=i.id+'-feio',spp=i.closest('.spp'),dono=i.closest('form,.evf:not(.in)');
@@ -905,7 +907,7 @@ function openEvForm(o){
     <label class="weekly">Dia<select id="ef-dow">${DOWL.map((d,i)=>`<option value="${i}" ${i===4?'selected':''}>${cap(d)}</option>`).join('')}</select></label>
     <label class="once">Data<input id="ef-date" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="${toDMY(today())}"></label>
     <label class="w">Local<input id="ef-loc" maxlength="40" placeholder="Ex.: Quadra da praça"></label>
-    <label class="w">Endereço<input id="ef-addr" maxlength="500" placeholder="Rua e número, ou cole o link do Maps" autocomplete="street-address"></label>
+    <label class="w">Endereço<input id="ef-addr" maxlength="500" placeholder="Rua e número, ou cole o link do Maps" autocomplete="off"><small class="dica">Use o da quadra e evite o de casa: ${inGroup?'todo o grupo vê':'ele vai no convite'}.<span class="once"> Ele é apagado 30 dias depois do jogo.</span></small></label>
     <div class="w"><a id="ef-maps" class="btn linkb" target="_blank" rel="noopener" href="https://www.google.com/maps">Procurar no Maps</a><small>Ache o lugar, toque em Compartilhar, copie o link e cole no Endereço.</small></div>
     <label>Começa${tsel('ef-t',o?o.t:'19:00')}</label>
     <label>Termina${tsel('ef-f',o?o.f:'21:00')}</label>
@@ -933,7 +935,7 @@ function fillGroups(){
   }).catch(e=>console.error(e));
 }
 function openInvite(e){
-  openSheet('Convite',`<h3>Convidar pro ${esc(e.n)}</h3><p>${inGroup?'Quem é do grupo já vê esse jogo no app. Como o app não manda notificação, avise no WhatsApp.':'Manda no grupo do WhatsApp e depois marque aqui quem respondeu que vai.'}</p>
+  openSheet('Convite',`<h3>Convidar pro ${esc(e.n)}</h3><p>${inGroup?'Quem é do grupo já vê esse jogo no app. Como o app não manda notificação, avise no WhatsApp.':'Manda no grupo do WhatsApp e depois marque aqui quem respondeu que vai.'}${inGroup&&e.addr?' O endereço não vai na mensagem: só quem entra vê.':''}</p>
   <div class="bubble">${esc(inviteTxt(e))}<small>${hm()}</small></div>
   <div class="grid2"><button class="btn" data-act="evcopy:${e.id}">Copiar texto</button><a target="_blank" rel="noopener" class="btn lime" href="https://wa.me/?text=${encodeURIComponent(inviteTxt(e))}">Enviar no WhatsApp</a></div>
   <button class="btn" style="width:100%;margin-top:8px" data-act="close">Fechar</button>`);
@@ -1145,6 +1147,16 @@ const mapLink=e=>((e.addr||'').match(MAPS)||[])[0]; // link colado do Maps abre 
 const addrTxt=e=>(e.addr||'').replace(MAPS,'').trim();
 const fullAddr=e=>addrTxt(e)?`${e.loc}, ${addrTxt(e)}`:e.loc;
 const mapUrl=e=>mapLink(e)||'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(fullAddr(e).replace(' · ',', '));
+/* jogo de "Uma vez" que passou há 30 dias ou mais: o endereço é apagado e o nome do local fica. O semanal ainda vai acontecer.
+   migrate() tira do que está na tela e no aparelho; no banco do grupo, quem apaga é o app de quem organiza, ao abrir. */
+const passou30=e=>{const d=new Date();d.setDate(d.getDate()-30);return!e.rep&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&e.date<=ymd(d)};
+const enderecoVencido=e=>!!e.addr&&passou30(e);
+let apagando=false;
+function apagaEnderecos(){
+  const C=QF();
+  if(apagando||!C.limpaEnderecos||!C.isAdmin()||!((C.core||{}).evs||[]).some(enderecoVencido))return;
+  apagando=true;C.limpaEnderecos(enderecoVencido).catch(e=>console.error(e)).finally(()=>{apagando=false}); // sem internet, tenta de novo na próxima vez
+}
 function payTxt(e){return e.pay==='free'?'Sem custo':e.pay==='per'?brl(e.val)+' por pessoa':'Mensalistas '+brl(e.mval)+'/mês · avulso '+brl(e.val)}
 function payOf(e,pid){
   if(e.pay==='free')return null;
@@ -1221,7 +1233,8 @@ function gcal(e){
   if(e.rep)q.set('recur','RRULE:FREQ=WEEKLY');
   return'https://calendar.google.com/calendar/render?'+q.toString();
 }
-function inviteTxt(e){return`Bora pro ${e.n}! ${whenTxt(e)}, ${e.loc}${addrTxt(e)?' ('+addrTxt(e)+')':''}${mapLink(e)?' Mapa: '+mapLink(e):''}. ${e.vagas>0?(e.vagas-e.conf.length>0?'Faltam '+(e.vagas-e.conf.length)+' vagas':'Lotado, entra na lista de espera'):(e.conf.length?'Já tem '+e.conf.length+' confirmados, vem também':'Bora confirmar')}. ${e.pay==='free'?'Sem custo.':payTxt(e)+'.'} ${deadlineTxt(e)}. ${inGroup&&ready()?'Confirme no app: '+QF().inviteUrl()+'&j='+e.id:'Responde aqui se vai!'}`}
+/* no grupo a mensagem leva só o local: o endereço fica no app, pra quem entrar. Sem grupo ela é o único jeito de passar o endereço */
+function inviteTxt(e){const g=inGroup&&ready();return`Bora pro ${e.n}! ${whenTxt(e)}, ${e.loc}${g?'':(addrTxt(e)?' ('+addrTxt(e)+')':'')+(mapLink(e)?' Mapa: '+mapLink(e):'')}. ${e.vagas>0?(e.vagas-e.conf.length>0?'Faltam '+(e.vagas-e.conf.length)+' vagas':'Lotado, entra na lista de espera'):(e.conf.length?'Já tem '+e.conf.length+' confirmados, vem também':'Bora confirmar')}. ${e.pay==='free'?'Sem custo.':payTxt(e)+'.'} ${deadlineTxt(e)}. ${g?(e.addr?'Confirme e veja o endereço no app: ':'Confirme no app: ')+QF().inviteUrl()+'&j='+e.id:'Responde aqui se vai!'}`}
 function meRow(e){
   const pid=QF().myPid();if(!pid)return`<button class="btn" data-act="pickme">Entrar na lista pra confirmar</button>`;
   const st=markState(e,pid);
@@ -1242,6 +1255,7 @@ function vPresenca(e){
     const chip=id=>{const x=payOf(e,id);return x?`<button class="pchip ${x[2]}" data-act="paytog:${e.id}:${id}" title="Toque pra marcar como pago">${x[1]}</button>`:''};
     const lst=(ids,num,pay)=>ids.length?`<ol class="olist" ${num?'':'style="list-style:none;padding-left:0"'}>${ids.map(id=>`<li><span>${nm(id)}${!member()&&ready()&&(QF().group.perfis[ownerOfPid(id)]||{}).semConta?' <span class="tag q">sem conta</span>':''}${P(id).mensal&&e.pay==='mensal'?' <span class="tag q">mensalista</span>':''}${furosOf(id)?` <span class="furo">${furosOf(id)} falta${furosOf(id)>1?'s':''}</span>`:''}</span>${pay?chip(id):''}</li>`).join('')}</ol>`:'<p class="empty">Ninguém.</p>';
     return`${ecard(e,true)}
+    <div class="addr"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span><b>${esc(e.loc)}</b>${esc(addrTxt(e)||(mapLink(e)?'Ponto salvo no Maps':passou30(e)?'Endereço de jogo antigo não fica guardado':'Sem endereço cadastrado'))}</span><a target="_blank" rel="noopener" class="btn sm" href="${esc(mapUrl(e))}">Abrir no mapa</a></div>
     ${(()=>{const pid=ready()&&QF().myPid(),x=e.pix&&!isCx(e)&&pid&&e.conf.includes(pid)&&payOf(e,pid);return x&&x[2]!=='ok'?`<button class="btn lime" style="width:100%;margin-top:10px" data-act="pix:${e.id}">Pagar com Pix</button>`:''})()}
     ${!ownEv(e)?'':isCx(e)?`<div class="grid2" style="margin-top:10px"><button class="btn" data-act="evuncx:${e.id}">Desfazer cancelamento</button><a target="_blank" rel="noopener" class="btn lime" href="https://wa.me/?text=${encodeURIComponent(cxTxt(e))}">Avisar no WhatsApp</a></div>`
     :`<button class="btn dark adm" style="width:100%;margin-top:10px" data-act="evstart:${e.id}">Fazer a chamada e começar o jogo</button>
@@ -1250,8 +1264,7 @@ function vPresenca(e){
     ${e.wait.length?`<h2>Lista de espera <small>${e.wait.length}</small></h2>${lst(e.wait,1)}`:''}
     ${e.no.length?`<h2>Não vão <small>${e.no.length}</small></h2>${lst(e.no,0)}`:''}
     ${inGroup?(()=>{const sem=S.players.filter(p=>!isV(p)&&!markState(e,p.id)).sort(byName).map(p=>p.id);return sem.length?`<h2>Sem resposta <small>${sem.length}</small></h2>${lst(sem,0)}`:''})():''}
-    <details class="more"><summary>Local, regras e mais</summary>
-    <div class="addr"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span><b>${esc(e.loc)}</b>${esc(addrTxt(e)||(mapLink(e)?'Ponto salvo no Maps':'Sem endereço cadastrado'))}</span><a target="_blank" rel="noopener" class="btn sm" href="${esc(mapUrl(e))}">Abrir no mapa</a></div>
+    <details class="more"><summary>Agenda, regras e mais</summary>
     <a target="_blank" rel="noopener" class="btn linkb" style="margin-top:10px" href="${esc(gcal(e))}">Adicionar ao Google Agenda</a>
     <div class="rulesbox"><span>${deadlineTxt(e)}. Depois disso conta como falta.</span><span>Mínimo de ${e.min} pra acontecer.</span>${e.pay==='mensal'?'<span>Quando lota, mensalista tem prioridade na vaga.</span>':''}</div>
     ${ownEv(e)?`<button class="btn" style="width:100%;margin-top:12px" data-act="evdel:${e.id}">Excluir este jogo</button>`:''}
@@ -1601,7 +1614,7 @@ setInterval(()=>{const c=$('clk');if(c&&S.clk.run){c.textContent=fmt(clockLeft()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&(!inGroup||ready())&&autoDia()){save();render()}});
 function start(){
   S=load()||emptyState();S.tab='agenda';S.evOpen=null;
-  migrate();if(!inGroup&&autoDia())save();
+  const vencido=(S.evs||[]).some(enderecoVencido);migrate();if(!inGroup&&(autoDia()||vencido))save();
   if(sessionStorage.getItem(TCHAU)){sessionStorage.removeItem(TCHAU);S.toast='Pronto, sua conta foi excluída.'}
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
@@ -1630,7 +1643,7 @@ function limpa(){
 function migrate(){
   S.toast='';
   if(!S.evs){S.evs=[];S.evOpen=null}
-  S.evs.forEach(e=>{if(e.addr===undefined)e.addr='';if(!e.pay){e.pay=e.val?'per':'free';e.mval=e.mval||0;e.prazo=e.prazo??6;e.min=e.min||Math.min(8,e.vagas||8);e.paid=e.paid||{}}});
+  S.evs.forEach(e=>{if(e.addr===undefined)e.addr='';if(enderecoVencido(e))e.addr='';if(!e.pay){e.pay=e.val?'per':'free';e.mval=e.mval||0;e.prazo=e.prazo??6;e.min=e.min||Math.min(8,e.vagas||8);e.paid=e.paid||{}}});
   if(!S.pairs)S.pairs=[];if(S.mix===undefined)S.mix=false;
   if(S.live===undefined)S.live=null;if(!S.step)S.step='presenca';if(S.tab!=='galera')S.tab='agenda';
   if(!S.dur)S.dur={volei:0,futebol:10,basquete:0,futevolei:0};if(!S.by2)S.by2={volei:true,futebol:false,basquete:false,futevolei:true};if(!S.house)S.house={};

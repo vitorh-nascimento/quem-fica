@@ -60,7 +60,7 @@ test('agenda: criar jogo semanal, presença, cancelar só a semana, desfazer, ex
   await expect(page.getByRole('button', { name: 'Cancelar jogo' })).toBeVisible();
   await expect(page.locator('.ecard .tag')).toHaveText('Vôlei');
 
-  await page.getByText('Local, regras e mais').click();
+  await page.getByText('Agenda, regras e mais').click();
   await page.getByRole('button', { name: 'Excluir este jogo' }).click();
   await sheet(page).getByRole('button', { name: 'Excluir' }).click();
   await expect(page.getByRole('heading', { name: /Próximos jogos/ })).toBeVisible();
@@ -704,4 +704,49 @@ test('segurança: a CSP vale no app, barra código injetado e não bloqueia nada
   await page.evaluate(() => { document.getElementById('view').insertAdjacentHTML('beforeend', '<img src="/nada" onerror="window.__rodou=1">'); });
   await expect.poll(() => page.evaluate(() => __csp.length)).toBe(1);
   expect(await page.evaluate(() => window.__rodou)).toBeUndefined();
+});
+
+/* ---------- endereço do jogo ---------- */
+const comJogos = async (page, evs) => {
+  await exemplo(page);
+  // antes do app abrir: ao sair da página ele grava de novo o que tem na memória
+  await page.addInitScript(evs => { if (sessionStorage.getItem('pronto')) return; sessionStorage.setItem('pronto', '1');
+    const s = JSON.parse(localStorage.getItem('quemfica.v1')); s.evs = evs.map((x, i) => ({ ...s.evs[0], id: 'e' + (i + 1), ...x })); localStorage.setItem('quemfica.v1', JSON.stringify(s)); }, evs);
+  await page.reload();
+};
+const LINK = 'https://maps.app.goo.gl/AbC123';
+
+test('endereço: aviso no campo, sem sugestão do navegador', async ({ page }) => {
+  await page.getByRole('button', { name: '+ Novo jogo' }).click();
+  const dica = page.locator('#evf .dica');
+  await expect(dica).toContainText('Use o da quadra e evite o de casa: ele vai no convite.');
+  await expect(page.locator('#ef-addr')).toHaveAttribute('autocomplete', 'off');
+  await expect(dica.locator('.once')).toBeHidden(); // toda semana não apaga
+  await page.locator('#ef-rep').selectOption('uma');
+  await expect(dica.locator('.once')).toHaveText('Ele é apagado 30 dias depois do jogo.');
+});
+
+test('endereço: jogo já criado abre no Maps, e sem grupo o convite leva endereço e link', async ({ page }) => {
+  await comJogos(page, [{ n: 'Com link', addr: 'Rua A, 10 ' + LINK }, { n: 'Só rua', addr: 'Rua B, 20' }]);
+  await page.getByRole('button', { name: /Com link/ }).click();
+  await expect(page.locator('.addr')).toContainText('Rua A, 10');
+  await expect(page.getByRole('link', { name: 'Abrir no mapa' })).toHaveAttribute('href', LINK);
+  await page.getByRole('button', { name: 'Convidar a galera' }).click();
+  await expect(page.locator('.bubble')).toContainText(`Quadra de areia (Rua A, 10) Mapa: ${LINK}`);
+  await sheet(page).getByRole('button', { name: 'Fechar' }).click();
+  await page.getByRole('button', { name: '← Jogos' }).click();
+  await page.getByRole('button', { name: /Só rua/ }).click();
+  const url = new URL(await page.getByRole('link', { name: 'Abrir no mapa' }).getAttribute('href'));
+  expect(url.searchParams.get('query')).toBe('Quadra de areia, Rua B, 20');
+});
+
+test('endereço: some 30 dias depois do jogo de uma vez; semanal e recente ficam', async ({ page }) => {
+  const addr = 'Rua A, 10 ' + LINK;
+  await comJogos(page, [{ n: 'Velho', addr, date: '2026-11-10' }, { n: 'Recente', addr, date: '2026-11-11' }, { n: 'Semanal', addr, rep: true, date: '2026-01-01' }, { n: 'Sem data', addr, date: '' }]);
+  await expect(page.locator('.ecard').first()).toBeVisible();
+  const s = await state(page); // já gravado no aparelho, sem precisar tocar em nada
+  expect(s.evs.map(e => [e.n, e.addr])).toEqual([['Velho', ''], ['Recente', addr], ['Semanal', addr], ['Sem data', addr]]);
+  expect(s.evs[0].loc).toBe('Quadra de areia');
+  await page.getByRole('button', { name: /Velho/ }).click();
+  await expect(page.locator('.addr')).toContainText('Quadra de areiaEndereço de jogo antigo não fica guardado');
 });
