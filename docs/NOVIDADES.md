@@ -2,6 +2,7 @@
 
 ## Versão 0.13 · 29 de dezembro de 2026
 
+- **Como se joga:** deu dúvida de quem é o ponto? Toque em **Como se joga**, no **Placar** ou em **Regras**. Tem vôlei, futebol, basquete e futevôlei, com o que é falta e as regras da casa do grupo. Funciona sem internet.
 - **Alguém vai descansar?** Toque no nome: a pessoa fica fora de 1 partida e volta sozinha pro fim da fila. Não conta falta, e a ordem dos outros não muda. Foi embora? Escolha **Parou por hoje**.
 - **Melhor de 3:** em **Regras › Cada confronto**. Os times só trocam quando alguém vence 2 jogos.
 - **Mesmos times de novo:** no fim da partida, **Salvar e manter os mesmos times** guarda o resultado e zera o placar.
