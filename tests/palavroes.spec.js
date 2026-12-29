@@ -175,10 +175,10 @@ test('sem internet: o arquivo do filtro está na lista do cache', () => {
 });
 
 /* ---------- com conta: QF_CLOUD falso, cada gravação fica em calls ---------- */
-const nuvem = (status, visita) => `
+const nuvem = (status, visita, nome) => `
 const C = window.QF_CLOUD = { on: true, status: '${status}', error: '', calls: [], gid: 'g1', grupos: ['g1'], nomes: { g1: 'Vôlei da firma' },
   invite: ${['invite', 'signedOut'].includes(status) ? "{ token: 'x', gid: 'g1', nome: 'Vôlei da firma' }" : 'null'},
-  user: ${status === 'signedOut' ? 'null' : "{ uid: 'u-eu', nome: 'Bia', email: '', foto: '' }"},
+  user: ${status === 'signedOut' ? 'null' : `{ uid: 'u-eu', nome: '${nome}', email: '', foto: '' }`},
   group: { nome: 'Vôlei da firma', dono: 'u-org', admins: ['u-org'], membros: ['u-org', 'u-eu'], convite: 'x', marcador: null,
     perfis: { 'u-org': { nome: 'Org', pid: 1 }, 'u-eu': { nome: 'Bia', pid: 2, visitante: ${!!visita} } } },
   core: { players: [{ id: 1, n: 'Org', l: 3, p: '', furos: 0 }, { id: 2, n: 'Bia', l: 3, p: '', furos: 0 }], nid: 3, dia: '2026-12-10',
@@ -189,9 +189,9 @@ for (const n of ['signInAnon', 'join', 'createGroup', 'setNick', 'setEsp', 'addE
   C[n] = (...a) => { C.calls.push([n, ...JSON.parse(JSON.stringify(a))]); return Promise.resolve(); };
 setTimeout(() => window.dispatchEvent(new CustomEvent('qfcloud', { detail: { type: '${status === 'ready' ? 'data' : 'status'}' } })));
 `;
-async function comConta(page, status, url = '/', visita = false) {
+async function comConta(page, status, url = '/', visita = false, nome = 'Bia') {
   await page.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.QF_FIREBASE={}' }));
-  await page.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: nuvem(status, visita) }));
+  await page.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: nuvem(status, visita, nome) }));
   await page.route('https://www.gstatic.com/**', r => r.abort());
   await page.clock.setFixedTime(QUINTA);
   await page.goto(url);
@@ -220,6 +220,30 @@ for (const [url, botao] of [['/?c=x', 'Entrar no grupo'], ['/?c=x&j=e1', 'Entrar
     await ok.click();
     expect((await calls(page))[0]).toMatchObject(['join', { nome: 'Bia Pinto' }]);
   });
+
+test('nome comprido cortado pelo app não vira palavrão', async ({ page }) => {
+  await comConta(page, 'invite', '/?c=x', false, 'Pedro Henrique Santos Cunha');
+  await expect(page.locator('#vn')).toHaveValue('Pedro Henrique Santos Cu'); // 24 letras
+  await page.getByRole('button', { name: 'Entrar no grupo' }).click();
+  expect(await calls(page)).toEqual([['join', { nome: 'Pedro Henrique Santos Cu' }]]);
+});
+
+test('jogador já salvo com o nome cortado pode ser editado; nome curto continua barrado', async ({ page }) => {
+  await semConta(page);
+  await page.addInitScript(() => { const s = JSON.parse(localStorage.getItem('quemfica.v1')); s.players[0].n = 'Pedro Henrique Santos Cu'; localStorage.setItem('quemfica.v1', JSON.stringify(s)); });
+  await page.reload();
+  await act(page, 'tab:galera').click();
+  await act(page, 'grpseg:pessoas').click();
+  const id = (await state(page)).players[0].id, salvar = sheet(page).getByRole('button', { name: 'Salvar' });
+  await act(page, 'editp:' + id).click();
+  await page.locator('#pf-p-volei').fill('Levantador');
+  await salvar.click();
+  expect((await state(page)).players[0].esp.volei.p).toBe('Levantador');
+  await act(page, 'editp:' + id).click();
+  await page.locator('#pf-n').fill('Ana Cu');
+  await salvar.click();
+  await barrou(page, '#pf-n', 'Ana Cu');
+});
 
 test('criar grupo: barra o nome', async ({ page }) => {
   await comConta(page, 'noGroup');

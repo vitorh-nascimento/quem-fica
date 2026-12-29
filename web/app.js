@@ -563,8 +563,10 @@ function faltaAceite(){
    Campo novo de texto num formulário: é só pôr o id em TEXTOS. */
 const POSICOES=Object.keys(SP).map(k=>'pf-p-'+k);
 const TEXTOS={an:['an-n'],gf:['gf-n'],nk:['nk-n'],evf:['ef-n','ef-loc'],hf:['hf-t'],vf:['vf-n'],gst:['gst-n'],pf:['pf-n',...POSICOES],mef:POSICOES};
+// campo cheio: a última palavra pode estar cortada (Santos Cunha vira Santos Cu), então não conta
+const lido=c=>c.maxLength>0&&c.value.length>=c.maxLength?c.value.replace(/\s+\S+$/,''):c.value;
 function barra(...ids){
-  const i=window.QF_PALAVRAO&&ids.map($).find(c=>c&&QF_PALAVRAO(c.value));if(!i)return false;
+  const i=window.QF_PALAVRAO&&ids.map($).find(c=>c&&QF_PALAVRAO(lido(c)));if(!i)return false;
   const eid=i.id+'-feio',spp=i.closest('.spp'),dono=i.closest('form,.evf:not(.in)');
   if(spp&&spp.hidden)document.querySelector(`[data-act="pfsp:${spp.dataset.k}"]`).click(); // a posição é de outro esporte: mostra
   if(dono)dono.querySelectorAll('.explain[role=alert]').forEach(p=>p.textContent=''); // aviso de uma tentativa anterior
