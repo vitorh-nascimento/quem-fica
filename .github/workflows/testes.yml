@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: testes-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # na main, não corta uma publicação no meio
 
 jobs:
   telas:
@@ -48,3 +48,24 @@ jobs:
           distribution: temurin
           java-version: 25
       - run: npm run test:regras
+
+  # publica só o site, na main e depois dos testes; desligado até existir a variável GCP_PROVEDOR (ver README)
+  publicar:
+    name: Publicar
+    needs: [telas, regras]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_PROVEDOR != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_PROVEDOR }}
+          service_account: ${{ vars.GCP_CONTA }}
+      - run: npx --yes firebase-tools@16.0.1 deploy --only hosting --project quem-fica --non-interactive
